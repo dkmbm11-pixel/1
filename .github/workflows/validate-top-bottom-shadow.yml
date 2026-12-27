@@ -77,5 +77,13 @@ jobs:
           assert "ENTRY_AFTER_DATA_CUTOFF" in audit_script
           assert "def simulate_confirmed_trade" in audit_script
           assert "BTCUSDT_SELECTED_SETUP_AUDIT.json" in Path("RUN_SELECTED_SWEEP_RECLAIM_AUDIT_LOCAL.bat").read_text(encoding="utf-8")
+          selected_builder = Path("summarize_selected_sweep_reclaim.py").read_text(encoding="utf-8")
+          cohort = Path("BTCUSDT_SELECTED_SWEEP_RECLAIM_COHORT.json").read_text(encoding="utf-8")
+          assert "episode_grouping_policy" in selected_builder
+          assert "selected_episode_count" in selected_builder
+          assert "include_event_times_utc" in selected_builder
+          assert "2026-12-16T16:44:59.999Z" in cohort
+          assert "2026-12-16T18:29:59.999Z" in cohort
+          assert "preserved_additional_episode" in selected_builder
           print("local_execution_audit_wiring: PASS")
           PY

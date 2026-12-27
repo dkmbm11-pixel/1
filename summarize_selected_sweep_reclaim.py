@@ -78,11 +78,56 @@ def _commonality_summary(selected: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _parse_utc_anchor_ms(value: Any, setup_id: str) -> int:
+    raw = str(value or "").strip()
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(raw)
+    except ValueError as exc:
+        raise ValueError(f"Invalid include_event_times_utc anchor for {setup_id}: {value}") from exc
+    if parsed.tzinfo is None:
+        raise ValueError(f"UTC anchor must include timezone information for {setup_id}: {value}")
+    return int(parsed.astimezone(timezone.utc).timestamp() * 1000)
+
+
+def _episode_record(candidate: dict[str, Any], episode_index: int, episode_role: str) -> dict[str, Any]:
+    episode = candidate["episode"]
+    tests = sorted(
+        [dict(x) for x in (episode.get("execution_tests") or [])],
+        key=lambda x: float(x.get("stop_buffer_multiple", 0)),
+    )
+    return {
+        "episode_index": episode_index,
+        "episode_role": episode_role,
+        "selection_entry_price": candidate["entry_price"],
+        "selection_entry_difference": candidate["absolute_entry_difference"],
+        "selection_entry_deviation_pct": candidate["entry_deviation_pct"],
+        "event_time_ms": int(episode["event_time_ms"]),
+        "event_time_utc": utc_stamp(int(episode["event_time_ms"])),
+        "event_type": episode.get("event_type"),
+        "final_state": episode.get("final_state"),
+        "reason": episode.get("reason"),
+        "trigger_time_ms": episode.get("trigger_time_ms"),
+        "trigger_time_utc": utc_stamp(episode.get("trigger_time_ms")),
+        "confirmation_time_ms": episode.get("confirmation_time_ms"),
+        "confirmation_time_utc": utc_stamp(episode.get("confirmation_time_ms")),
+        "event_extreme": episode.get("event_extreme"),
+        "prior_range_location": episode.get("prior_range_location"),
+        "one_minute_reclaimed": episode.get("one_minute_reclaimed"),
+        "reclaim_count": episode.get("reclaim_count"),
+        "micro_break_attempts": episode.get("micro_break_attempts"),
+        "rearm_15m_closes": episode.get("rearm_15m_closes"),
+        "non_accepting_15m_closes": episode.get("non_accepting_15m_closes"),
+        "execution_tests": tests,
+    }
+
+
 def build_selected_cohort_report(audit: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
     setups = config.get("setups")
     policy = config.get("selection_policy") or {}
     if not isinstance(setups, list) or len(setups) != 5:
-        raise ValueError("Selected cohort config must contain exactly five setups.")
+        raise ValueError("Selected cohort config must contain exactly five setup groups.")
 
     candidate_state = str(policy.get("candidate_state") or "CONFIRMED").upper()
     reference_multiple = float(policy.get("price_reference_multiple", 1.0))
@@ -96,7 +141,8 @@ def build_selected_cohort_report(audit: dict[str, Any], config: dict[str, Any]) 
 
     selected = []
     used_keys: set[tuple[str, int, str]] = set()
-    sensitivity: dict[str, Counter] = defaultdict(Counter)
+    representative_sensitivity: dict[str, Counter] = defaultdict(Counter)
+    episode_sensitivity: dict[str, Counter] = defaultdict(Counter)
     expected_multiples: set[float] | None = None
 
     for setup in setups:
@@ -133,54 +179,77 @@ def build_selected_cohort_report(audit: dict[str, Any], config: dict[str, Any]) 
             except (KeyError, TypeError, ValueError):
                 continue
             distance = abs(entry_price - reference_price)
-            deviation_pct = distance / reference_price * 100.0
             candidates.append({
                 "episode": episode,
                 "event_time_ms": event_ms,
                 "event_type": str(episode.get("event_type") or ""),
                 "entry_price": entry_price,
                 "absolute_entry_difference": distance,
-                "entry_deviation_pct": deviation_pct,
+                "entry_deviation_pct": distance / reference_price * 100.0,
             })
 
         if not candidates:
             raise ValueError(f"No {candidate_state} {side} candidates with a {reference_multiple:g}x Entry on {date_utc} ({setup_id}).")
 
         candidates.sort(key=lambda x: (x["absolute_entry_difference"], x["event_time_ms"]))
-        if len(candidates) > 1 and math.isclose(
-            candidates[0]["absolute_entry_difference"],
-            candidates[1]["absolute_entry_difference"],
-            rel_tol=0,
-            abs_tol=1e-9,
-        ):
-            raise ValueError(f"Ambiguous equal-distance candidates for {setup_id}; do not auto-select.")
-        chosen = candidates[0]
-        if chosen["entry_deviation_pct"] > max_deviation_pct:
+        explicit_anchors = setup.get("include_event_times_utc")
+        if explicit_anchors is not None:
+            if not isinstance(explicit_anchors, list) or not explicit_anchors:
+                raise ValueError(f"include_event_times_utc must be a non-empty list for {setup_id}.")
+            anchor_ms = [_parse_utc_anchor_ms(value, setup_id) for value in explicit_anchors]
+            if len(set(anchor_ms)) != len(anchor_ms):
+                raise ValueError(f"Duplicate UTC anchors in {setup_id}; do not double-count an episode.")
+            candidate_by_time = {item["event_time_ms"]: item for item in candidates}
+            missing = [stamp for stamp in anchor_ms if stamp not in candidate_by_time]
+            if missing:
+                raise ValueError(f"Explicit confirmed UTC episode(s) missing for {setup_id}: {missing}")
+            selected_candidates = [candidate_by_time[stamp] for stamp in anchor_ms]
+        else:
+            if len(candidates) > 1 and math.isclose(
+                candidates[0]["absolute_entry_difference"],
+                candidates[1]["absolute_entry_difference"],
+                rel_tol=0,
+                abs_tol=1e-9,
+            ):
+                raise ValueError(f"Ambiguous equal-distance candidates for {setup_id}; do not auto-select.")
+            selected_candidates = [candidates[0]]
+
+        primary = min(selected_candidates, key=lambda x: (x["absolute_entry_difference"], x["event_time_ms"]))
+        if primary["entry_deviation_pct"] > max_deviation_pct:
             raise ValueError(
-                f"Closest candidate for {setup_id} is {chosen['entry_deviation_pct']:.4f}% "
+                f"Closest selected candidate for {setup_id} is {primary['entry_deviation_pct']:.4f}% "
                 f"from reference, above {max_deviation_pct:.4f}% limit."
             )
 
-        episode = chosen["episode"]
-        key = (side, chosen["event_time_ms"], str(episode.get("event_type") or ""))
-        if key in used_keys:
-            raise ValueError(f"One audit episode was selected more than once: {key}")
-        used_keys.add(key)
+        selected_keys = set()
+        for candidate in selected_candidates:
+            episode = candidate["episode"]
+            key = (side, candidate["event_time_ms"], str(episode.get("event_type") or ""))
+            if key in used_keys:
+                raise ValueError(f"One audit episode was selected more than once: {key}")
+            used_keys.add(key)
+            selected_keys.add(key)
 
-        tests = sorted(
-            [dict(x) for x in (episode.get("execution_tests") or [])],
-            key=lambda x: float(x.get("stop_buffer_multiple", 0)),
-        )
-        multiples = {float(x["stop_buffer_multiple"]) for x in tests if x.get("stop_buffer_multiple") is not None}
-        if expected_multiples is None:
-            expected_multiples = multiples
-        elif multiples != expected_multiples:
-            raise ValueError(f"Execution stop-buffer variants differ for {setup_id}: {multiples} vs {expected_multiples}")
-        if not tests:
-            raise ValueError(f"Selected episode {setup_id} has no execution benchmark rows.")
+        records_by_time = {}
+        ordered_candidates = sorted(selected_candidates, key=lambda x: x["event_time_ms"])
+        for index, candidate in enumerate(ordered_candidates, start=1):
+            role = "primary_reference_match" if candidate is primary else "preserved_additional_episode"
+            record = _episode_record(candidate, index, role)
+            records_by_time[candidate["event_time_ms"]] = record
+            tests = record["execution_tests"]
+            multiples = {float(x["stop_buffer_multiple"]) for x in tests if x.get("stop_buffer_multiple") is not None}
+            if expected_multiples is None:
+                expected_multiples = multiples
+            elif multiples != expected_multiples:
+                raise ValueError(f"Execution stop-buffer variants differ for {setup_id}: {multiples} vs {expected_multiples}")
+            if not tests:
+                raise ValueError(f"Selected episode {setup_id} at {record['event_time_utc']} has no execution benchmark rows.")
+            for test in tests:
+                episode_sensitivity[f"{float(test['stop_buffer_multiple']):g}x"][str(test.get("outcome") or "UNKNOWN")] += 1
 
-        for test in tests:
-            sensitivity[f"{float(test['stop_buffer_multiple']):g}x"][str(test.get("outcome") or "UNKNOWN")] += 1
+        primary_record = records_by_time[primary["event_time_ms"]]
+        for test in primary_record["execution_tests"]:
+            representative_sensitivity[f"{float(test['stop_buffer_multiple']):g}x"][str(test.get("outcome") or "UNKNOWN")] += 1
 
         candidate_trace = [{
             "event_time_ms": item["event_time_ms"],
@@ -189,51 +258,50 @@ def build_selected_cohort_report(audit: dict[str, Any], config: dict[str, Any]) 
             "entry_price_1x": item["entry_price"],
             "absolute_entry_difference": item["absolute_entry_difference"],
             "entry_deviation_pct": item["entry_deviation_pct"],
-            "selected": item is chosen,
+            "selected": (side, item["event_time_ms"], item["event_type"]) in selected_keys,
+            "selection_role": (
+                "primary_reference_match" if item is primary
+                else "preserved_additional_episode"
+                if (side, item["event_time_ms"], item["event_type"]) in selected_keys
+                else None
+            ),
         } for item in candidates]
 
+        records = [records_by_time[item["event_time_ms"]] for item in ordered_candidates]
         selected.append({
             "setup_id": setup_id,
             "label": setup.get("label") or setup_id,
             "date_utc": date_utc,
             "side": side,
             "reference_entry_price": reference_price,
-            "selection_entry_price": chosen["entry_price"],
-            "selection_entry_difference": chosen["absolute_entry_difference"],
-            "selection_entry_deviation_pct": chosen["entry_deviation_pct"],
-            "selection_rule": "nearest confirmed same-day/same-side 1x next-1M-open Entry to fixed reference price",
+            "selection_entry_price": primary["entry_price"],
+            "selection_entry_difference": primary["absolute_entry_difference"],
+            "selection_entry_deviation_pct": primary["entry_deviation_pct"],
+            "selection_rule": (
+                "all explicitly anchored confirmed UTC episodes retained separately"
+                if explicit_anchors is not None
+                else "nearest confirmed same-day/same-side 1x next-1M-open Entry to fixed reference price"
+            ),
             "candidate_count": len(candidates),
+            "episode_count": len(records),
+            "episode_selection_policy": "explicit_event_time_anchors" if explicit_anchors is not None else "nearest_reference_entry",
+            "trade_independence_note": setup.get("trade_independence_note"),
             "candidate_trace": candidate_trace,
-            "episode": {
-                "event_time_ms": int(episode["event_time_ms"]),
-                "event_time_utc": utc_stamp(int(episode["event_time_ms"])),
-                "event_type": episode.get("event_type"),
-                "final_state": episode.get("final_state"),
-                "reason": episode.get("reason"),
-                "trigger_time_ms": episode.get("trigger_time_ms"),
-                "trigger_time_utc": utc_stamp(episode.get("trigger_time_ms")),
-                "confirmation_time_ms": episode.get("confirmation_time_ms"),
-                "confirmation_time_utc": utc_stamp(episode.get("confirmation_time_ms")),
-                "event_extreme": episode.get("event_extreme"),
-                "prior_range_location": episode.get("prior_range_location"),
-                "one_minute_reclaimed": episode.get("one_minute_reclaimed"),
-                "reclaim_count": episode.get("reclaim_count"),
-                "micro_break_attempts": episode.get("micro_break_attempts"),
-                "rearm_15m_closes": episode.get("rearm_15m_closes"),
-                "non_accepting_15m_closes": episode.get("non_accepting_15m_closes"),
-                "execution_tests": tests,
-            },
+            "episodes": records,
+            "episode": primary_record,
         })
 
+    selected_episode_count = sum(len(item["episodes"]) for item in selected)
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "cohort_id": config.get("cohort_id", "BTCUSDT_SELECTED_SWEEP_RECLAIM_5"),
-        "purpose": "Focused comparison of the five preselected BTCUSDT reversal setups; not a broad event performance claim.",
+        "purpose": "Focused comparison of the five preselected BTCUSDT reversal setup groups; a group may preserve multiple distinct detector episodes.",
+        "episode_grouping_policy": "preserve_explicit_utc_episodes_under_the_same_setup_group; do_not_assume_nested_episodes_are_independent_trades",
         "selection_policy": {
             **policy,
             "reference_price_only": True,
             "tp_sl_outcomes_used_for_selection": False,
-            "selection_note": "Candidates are chosen by same UTC date, side and distance to the fixed reference Entry. TP/SL outcomes are attached only after selection.",
+            "selection_note": "Candidates are matched by UTC date and side; explicit include_event_times_utc anchors retain every named episode. TP/SL outcomes are attached only after episode selection.",
         },
         "input_audit": {
             "start_time_ms": audit.get("start_time_ms"),
@@ -251,15 +319,26 @@ def build_selected_cohort_report(audit: dict[str, Any], config: dict[str, Any]) 
             "one_minute_gap_count": audit.get("one_minute_gap_count"),
         },
         "selected_setup_count": len(selected),
+        "selected_episode_count": selected_episode_count,
+        "representative_setup_summary_note": "The legacy setup-level commonality and stop-buffer summary count one reference-matched representative episode per setup group. Additional preserved episodes are reported separately below.",
         "commonality_summary": _commonality_summary(selected),
         "stop_buffer_sensitivity": {
             key: {"selected_setups": sum(counts.values()), "outcome_counts": dict(counts)}
-            for key, counts in sorted(sensitivity.items(), key=lambda item: float(item[0][:-1]))
+            for key, counts in sorted(representative_sensitivity.items(), key=lambda item: float(item[0][:-1]))
+        },
+        "episode_level_stop_buffer_sensitivity": {
+            key: {
+                "episode_rows": sum(counts.values()),
+                "outcome_counts": dict(counts),
+                "independence_note": "Episode rows may belong to the same broader market move and are not an independent-trade sample.",
+            }
+            for key, counts in sorted(episode_sensitivity.items(), key=lambda item: float(item[0][:-1]))
         },
         "selected_setups": selected,
         "limitations": [
-            "This cohort contains five hand-selected historical setups and is not an independent sample or a statistically validated expectancy estimate.",
-            "Reference-entry matching is a retrospective alignment step to map the preselected chart entries to their closest confirmed audit episodes; it is not a live entry rule.",
+            "This cohort contains five hand-selected historical setup groups and is not an independent sample or a statistically validated expectancy estimate.",
+            "Explicitly anchored episodes are retained as separate detector episodes under their original setup group; they are not automatically counted as independent trades.",
+            "For backward compatibility, episode refers to the reference-matched representative; episodes contains every selected episode in that setup group.",
             "Benchmark outcomes use next 1M open after closed 15M confirmation, fixed TP1=1R and TP2=2R, and prior-15-bar median-range stop buffers.",
             "OHLC outcomes are hypothetical touch proxies and exclude fees, spread, slippage, queue position and partial fills.",
             "The upstream Replay must contain the selected UTC dates and the local 1M database must cover each selected episode's full six-hour execution horizon.",
@@ -269,7 +348,8 @@ def build_selected_cohort_report(audit: dict[str, Any], config: dict[str, Any]) 
 
 def write_trades_csv(report: dict[str, Any], output: Path) -> None:
     fields = [
-        "setup_id", "date_utc", "side", "event_time_utc", "confirmation_time_utc",
+        "setup_id", "date_utc", "side", "episode_index", "episode_role",
+        "episode_count_for_setup", "event_time_utc", "confirmation_time_utc",
         "reference_entry_price", "selection_entry_price", "selection_entry_deviation_pct",
         "stop_buffer_multiple", "entry_price", "stop_price", "tp1_price", "tp2_price",
         "risk_price", "stop_buffer", "outcome", "tp1_time_ms", "tp2_time_ms",
@@ -280,15 +360,24 @@ def write_trades_csv(report: dict[str, Any], output: Path) -> None:
         writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
         for setup in report["selected_setups"]:
-            episode = setup["episode"]
-            for test in episode["execution_tests"]:
-                row = {
-                    **setup,
-                    "event_time_utc": episode["event_time_utc"],
-                    "confirmation_time_utc": episode["confirmation_time_utc"],
-                }
-                row.update(test)
-                writer.writerow(row)
+            group_episodes = setup.get("episodes") or [setup["episode"]]
+            for episode in group_episodes:
+                for test in episode["execution_tests"]:
+                    row = {
+                        "setup_id": setup["setup_id"],
+                        "date_utc": setup["date_utc"],
+                        "side": setup["side"],
+                        "episode_index": episode.get("episode_index", 1),
+                        "episode_role": episode.get("episode_role", "primary_reference_match"),
+                        "episode_count_for_setup": len(group_episodes),
+                        "event_time_utc": episode["event_time_utc"],
+                        "confirmation_time_utc": episode["confirmation_time_utc"],
+                        "reference_entry_price": setup["reference_entry_price"],
+                        "selection_entry_price": episode.get("selection_entry_price", setup["selection_entry_price"]),
+                        "selection_entry_deviation_pct": episode.get("selection_entry_deviation_pct", setup["selection_entry_deviation_pct"]),
+                    }
+                    row.update(test)
+                    writer.writerow(row)
 
 
 def main(argv=None) -> int:

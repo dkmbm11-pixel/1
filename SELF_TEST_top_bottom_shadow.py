@@ -50,13 +50,24 @@ def test_selected_setup_cohort_filter():
                 ],
             }
 
-        # Closest confirmed event must be selected, independent of its TP/SL result.
-        episodes.append(make_episode(base, ref * 1.0005, suffix="_NEAREST"))
-        episodes.append(make_episode(base + 1_800_000, ref * 1.003, suffix="_FARTHER"))
-        # Even a closer price cannot displace a non-confirmed event.
-        episodes.append(make_episode(base + 3_600_000, ref, state="INVALIDATED", suffix="_INVALIDATED"))
+        explicit_anchors = setup.get("include_event_times_utc")
+        if explicit_anchors:
+            explicit_ms = [
+                int(__import__("datetime").datetime.fromisoformat(
+                    anchor.replace("Z", "+00:00")
+                ).timestamp() * 1000)
+                for anchor in explicit_anchors
+            ]
+            assert len(explicit_ms) == 2, explicit_ms
+            episodes.append(make_episode(explicit_ms[0], ref * 1.0005, suffix="_NEAREST"))
+            episodes.append(make_episode(explicit_ms[1], ref * 1.003, suffix="_FARTHER"))
+        else:
+            episodes.append(make_episode(base, ref * 1.0005, suffix="_NEAREST"))
+            episodes.append(make_episode(base + 1_800_000, ref * 1.003, suffix="_FARTHER"))
 
-    # Explicitly ensure later events outside the cohort do not enter the five-setup report.
+        invalidated_time = (explicit_ms[-1] + 3_600_000) if explicit_anchors else (base + 3_600_000)
+        episodes.append(make_episode(invalidated_time, ref, state="INVALIDATED", suffix="_INVALIDATED"))
+
     episodes.append({
         "side": "SHORT", "event_time_ms": 1798378200000, "event_type": "OUT_OF_SCOPE_26DEC",
         "final_state": "CONFIRMED", "execution_tests": [],
@@ -70,20 +81,39 @@ def test_selected_setup_cohort_filter():
     }
     report = build_selected_cohort_report(audit, config)
     assert report["selected_setup_count"] == 5, report
+    assert report["selected_episode_count"] == 6, report
     assert len(report["selected_setups"]) == 5, report
     assert all(x["candidate_count"] >= 2 for x in report["selected_setups"]), report
     assert all(test["outcome"] == "STOP_BEFORE_TP1" for x in report["selected_setups"] for test in x["episode"]["execution_tests"]), report
     assert all(x["episode"]["event_type"].endswith("_NEAREST") for x in report["selected_setups"]), report
-    assert all("26DEC" not in x["episode"]["event_type"] for x in report["selected_setups"]), report
+    assert all("26DEC" not in ep["event_type"] for x in report["selected_setups"] for ep in x["episodes"]), report
+
+    long16_report = next(x for x in report["selected_setups"] if x["setup_id"] == "LONG_2026-12-16")
+    assert len(long16_report["episodes"]) == 2, long16_report
+    assert [x["event_time_utc"] for x in long16_report["episodes"]] == [
+        "2026-12-16T16:44:59.999Z", "2026-12-16T18:29:59.999Z"
+    ], long16_report["episodes"]
+    assert {x["episode_role"] for x in long16_report["episodes"]} == {
+        "primary_reference_match", "preserved_additional_episode"
+    }
+    assert report["stop_buffer_sensitivity"]["1x"]["selected_setups"] == 5
+    assert report["episode_level_stop_buffer_sensitivity"]["1x"]["episode_rows"] == 6
 
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp) / "selected_trades.csv"
         write_trades_csv(report, output)
         with output.open("r", encoding="utf-8-sig", newline="") as handle:
             trades = list(csv.DictReader(handle))
-        assert len(trades) == 15, len(trades)
+        assert len(trades) == 18, len(trades)
+        long16_rows = [row for row in trades if row["setup_id"] == "LONG_2026-12-16"]
+        assert len(long16_rows) == 6, long16_rows
+        assert {row["event_time_utc"] for row in long16_rows} == {
+            "2026-12-16T16:44:59.999Z", "2026-12-16T18:29:59.999Z"
+        }
+        assert {row["episode_count_for_setup"] for row in long16_rows} == {"2"}
         assert {row["setup_id"] for row in trades} == {x["setup_id"] for x in report["selected_setups"]}
     print("selected_setup_cohort_exact_anchor_filter: PASS")
+    print("selected_setup_multi_episode_retention: PASS")
     print("selected_setup_trade_export: PASS")
 
 def run():

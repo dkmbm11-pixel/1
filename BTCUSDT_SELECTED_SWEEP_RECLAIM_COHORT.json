@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "cohort_id": "BTCUSDT_SELECTED_SWEEP_RECLAIM_5",
-  "description": "Fixed five-setup comparison cohort. Select only by UTC date, side, and proximity to the previously recorded selected-entry reference price. TP/SL outcomes are not used for candidate selection.",
+  "description": "Fixed five-setup comparison cohort with six explicitly retained detector episode records. The two LONG 2026-12-16 episodes are kept separately; they may belong to the same wider bullish move and are not presumed to be independent trades.",
   "selection_policy": {
     "candidate_state": "CONFIRMED",
     "price_reference_multiple": 1,
@@ -39,7 +39,12 @@
       "setup_id": "LONG_2026-12-16",
       "date_utc": "2026-12-16",
       "side": "LONG",
-      "reference_entry_price": 43028.97
+      "reference_entry_price": 43028.97,
+      "include_event_times_utc": [
+        "2026-12-16T16:44:59.999Z",
+        "2026-12-16T18:29:59.999Z"
+      ],
+      "trade_independence_note": "Keep 16:44 and 18:29 as separate episodes in audit/reports; do not automatically count them as independent trades because they may belong to the same broader bullish leg."
     }
   ]
 }

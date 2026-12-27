@@ -1,7 +1,7 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "cohort_id": "BTCUSDT_SELECTED_SWEEP_RECLAIM_5",
-  "purpose": "Focused comparison of the five preselected BTCUSDT reversal setups; not a broad event performance claim.",
+  "purpose": "Focused comparison of five preselected BTCUSDT reversal setup groups; a group may preserve multiple distinct detector episodes.",
   "selection_policy": {
     "candidate_state": "CONFIRMED",
     "price_reference_multiple": 1,
@@ -11,7 +11,7 @@
     "no_outcome_lookahead": true,
     "reference_price_only": true,
     "tp_sl_outcomes_used_for_selection": false,
-    "selection_note": "Candidates are chosen by same UTC date, side and distance to the fixed reference Entry. TP/SL outcomes are attached only after selection."
+    "selection_note": "Candidates are matched by UTC date and side; explicit include_event_times_utc anchors retain every named episode. TP/SL outcomes are attached only after episode selection."
   },
   "input_audit": {
     "start_time_ms": 1795564800000,
@@ -19,7 +19,7 @@
     "data_cutoff_ms": 1798243199999,
     "data_cutoff_utc": "2026-12-25T23:59:59.999000+00:00",
     "post_cutoff_market_candles_used": false,
-    "horizon_hours": 6.0,
+    "horizon_hours": 6,
     "replay_15m_rows": 2976,
     "archive_1m_rows": 44640,
     "archive_1m_coverage_start_ms": 1795564800000,
@@ -58,14 +58,14 @@
     },
     "trigger_to_15m_confirmation_delay_minutes": {
       "values": [
-        14.0,
-        4.0,
-        15.0,
-        2.0,
-        7.0
+        14,
+        4,
+        15,
+        2,
+        7
       ],
       "mean": 8.4,
-      "max": 15.0
+      "max": 15
     }
   },
   "stop_buffer_sensitivity": {
@@ -98,7 +98,7 @@
       "date_utc": "2026-11-27",
       "side": "SHORT",
       "reference_entry_price": 61726.69,
-      "selection_entry_price": 61755.0,
+      "selection_entry_price": 61755,
       "selection_entry_difference": 28.30999999999767,
       "selection_entry_deviation_pct": 0.0458634668406773,
       "selection_rule": "nearest confirmed same-day/same-side 1x next-1M-open Entry to fixed reference price",
@@ -108,10 +108,11 @@
           "event_time_ms": 1795768199999,
           "event_time_utc": "2026-11-27T08:29:59.999000Z",
           "event_type": "BEARISH_UTAD_RECLAIM",
-          "entry_price_1x": 61755.0,
+          "entry_price_1x": 61755,
           "absolute_entry_difference": 28.30999999999767,
           "entry_deviation_pct": 0.0458634668406773,
-          "selected": true
+          "selected": true,
+          "selection_role": "primary_reference_match"
         },
         {
           "event_time_ms": 1795779899999,
@@ -120,7 +121,8 @@
           "entry_price_1x": 61629.4,
           "absolute_entry_difference": 97.29000000000087,
           "entry_deviation_pct": 0.15761415361815265,
-          "selected": false
+          "selected": false,
+          "selection_role": null
         }
       ],
       "episode": {
@@ -136,7 +138,7 @@
         "event_extreme": 62206.9,
         "prior_range_location": {
           "4h": {
-            "prior_high": 61992.0,
+            "prior_high": 61992,
             "prior_low": 61372.6,
             "extreme_range_percentile": 1.3469,
             "directional_edge_20pct": true,
@@ -144,7 +146,7 @@
             "window_end_before_event": 1795767299999
           },
           "24h": {
-            "prior_high": 61992.0,
+            "prior_high": 61992,
             "prior_low": 59877.6,
             "extreme_range_percentile": 1.1016,
             "directional_edge_20pct": true,
@@ -159,17 +161,17 @@
         "non_accepting_15m_closes": 0,
         "execution_tests": [
           {
-            "stop_buffer_multiple": 1.0,
+            "stop_buffer_multiple": 1,
             "entry_time_ms": 1795769100000,
             "entry_policy": "next 1M open strictly after closed 15M confirmation",
             "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
-            "entry_price": 61755.0,
+            "entry_price": 61755,
             "stop_price": 62253.9,
             "tp1_price": 61256.1,
             "tp2_price": 60757.2,
             "risk_price": 498.90000000000146,
-            "median_prior_1m_range": 47.0,
-            "stop_buffer": 47.0,
+            "median_prior_1m_range": 47,
+            "stop_buffer": 47,
             "horizon_end_time_ms": 1795790700000,
             "observation_cutoff_time_ms": 1798243199999,
             "observation_end_exclusive_ms": 1795790700000,
@@ -180,17 +182,17 @@
             "bars_held": 350
           },
           {
-            "stop_buffer_multiple": 2.0,
+            "stop_buffer_multiple": 2,
             "entry_time_ms": 1795769100000,
             "entry_policy": "next 1M open strictly after closed 15M confirmation",
             "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
-            "entry_price": 61755.0,
+            "entry_price": 61755,
             "stop_price": 62300.9,
             "tp1_price": 61209.1,
             "tp2_price": 60663.2,
             "risk_price": 545.9000000000015,
-            "median_prior_1m_range": 47.0,
-            "stop_buffer": 94.0,
+            "median_prior_1m_range": 47,
+            "stop_buffer": 94,
             "horizon_end_time_ms": 1795790700000,
             "observation_cutoff_time_ms": 1798243199999,
             "observation_end_exclusive_ms": 1795790700000,
@@ -201,17 +203,17 @@
             "bars_held": 350
           },
           {
-            "stop_buffer_multiple": 3.0,
+            "stop_buffer_multiple": 3,
             "entry_time_ms": 1795769100000,
             "entry_policy": "next 1M open strictly after closed 15M confirmation",
             "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
-            "entry_price": 61755.0,
+            "entry_price": 61755,
             "stop_price": 62347.9,
             "tp1_price": 61162.1,
             "tp2_price": 60569.2,
             "risk_price": 592.9000000000015,
-            "median_prior_1m_range": 47.0,
-            "stop_buffer": 141.0,
+            "median_prior_1m_range": 47,
+            "stop_buffer": 141,
             "horizon_end_time_ms": 1795790700000,
             "observation_cutoff_time_ms": 1798243199999,
             "observation_end_exclusive_ms": 1795790700000,
@@ -222,7 +224,116 @@
             "bars_held": 353
           }
         ]
-      }
+      },
+      "episodes": [
+        {
+          "episode_index": 1,
+          "episode_role": "primary_reference_match",
+          "selection_entry_price": 61755,
+          "selection_entry_difference": 28.30999999999767,
+          "selection_entry_deviation_pct": 0.0458634668406773,
+          "event_time_ms": 1795768199999,
+          "event_time_utc": "2026-11-27T08:29:59.999Z",
+          "event_type": "BEARISH_UTAD_RECLAIM",
+          "final_state": "CONFIRMED",
+          "reason": "closed 15M candle accepted beyond the frozen micro-edge",
+          "trigger_time_ms": 1795768259999,
+          "trigger_time_utc": "2026-11-27T08:30:59.999Z",
+          "confirmation_time_ms": 1795769099999,
+          "confirmation_time_utc": "2026-11-27T08:44:59.999Z",
+          "event_extreme": 62206.9,
+          "prior_range_location": {
+            "4h": {
+              "prior_high": 61992,
+              "prior_low": 61372.6,
+              "extreme_range_percentile": 1.3469,
+              "directional_edge_20pct": true,
+              "window_bars": 16,
+              "window_end_before_event": 1795767299999
+            },
+            "24h": {
+              "prior_high": 61992,
+              "prior_low": 59877.6,
+              "extreme_range_percentile": 1.1016,
+              "directional_edge_20pct": true,
+              "window_bars": 96,
+              "window_end_before_event": 1795767299999
+            }
+          },
+          "one_minute_reclaimed": false,
+          "reclaim_count": 0,
+          "micro_break_attempts": 1,
+          "rearm_15m_closes": 0,
+          "non_accepting_15m_closes": 0,
+          "execution_tests": [
+            {
+              "stop_buffer_multiple": 1,
+              "entry_time_ms": 1795769100000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 61755,
+              "stop_price": 62253.9,
+              "tp1_price": 61256.1,
+              "tp2_price": 60757.2,
+              "risk_price": 498.90000000000146,
+              "median_prior_1m_range": 47,
+              "stop_buffer": 47,
+              "horizon_end_time_ms": 1795790700000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1795790700000,
+              "outcome": "TP2_REACHED_AFTER_TP1",
+              "first_barrier_time_ms": 1795790099999,
+              "tp1_time_ms": 1795789619999,
+              "tp2_time_ms": 1795790099999,
+              "bars_held": 350
+            },
+            {
+              "stop_buffer_multiple": 2,
+              "entry_time_ms": 1795769100000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 61755,
+              "stop_price": 62300.9,
+              "tp1_price": 61209.1,
+              "tp2_price": 60663.2,
+              "risk_price": 545.9000000000015,
+              "median_prior_1m_range": 47,
+              "stop_buffer": 94,
+              "horizon_end_time_ms": 1795790700000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1795790700000,
+              "outcome": "TP2_REACHED_AFTER_TP1",
+              "first_barrier_time_ms": 1795790099999,
+              "tp1_time_ms": 1795789859999,
+              "tp2_time_ms": 1795790099999,
+              "bars_held": 350
+            },
+            {
+              "stop_buffer_multiple": 3,
+              "entry_time_ms": 1795769100000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 61755,
+              "stop_price": 62347.9,
+              "tp1_price": 61162.1,
+              "tp2_price": 60569.2,
+              "risk_price": 592.9000000000015,
+              "median_prior_1m_range": 47,
+              "stop_buffer": 141,
+              "horizon_end_time_ms": 1795790700000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1795790700000,
+              "outcome": "TP2_REACHED_AFTER_TP1",
+              "first_barrier_time_ms": 1795790279999,
+              "tp1_time_ms": 1795789859999,
+              "tp2_time_ms": 1795790279999,
+              "bars_held": 353
+            }
+          ]
+        }
+      ],
+      "episode_count": 1,
+      "episode_selection_policy": "nearest_reference_entry"
     },
     {
       "setup_id": "SHORT_2026-11-30_0414",
@@ -243,7 +354,8 @@
           "entry_price_1x": 60343.9,
           "absolute_entry_difference": 32.81000000000495,
           "entry_deviation_pct": 0.05440127180590659,
-          "selected": true
+          "selected": true,
+          "selection_role": "primary_reference_match"
         },
         {
           "event_time_ms": 1796007599999,
@@ -252,7 +364,8 @@
           "entry_price_1x": 60270.5,
           "absolute_entry_difference": 40.58999999999651,
           "entry_deviation_pct": 0.06730105524538937,
-          "selected": false
+          "selected": false,
+          "selection_role": null
         },
         {
           "event_time_ms": 1796002199999,
@@ -261,7 +374,8 @@
           "entry_price_1x": 59860.9,
           "absolute_entry_difference": 450.18999999999505,
           "entry_deviation_pct": 0.7464464661474284,
-          "selected": false
+          "selected": false,
+          "selection_role": null
         },
         {
           "event_time_ms": 1796043599999,
@@ -270,7 +384,8 @@
           "entry_price_1x": 59277.7,
           "absolute_entry_difference": 1033.3899999999994,
           "entry_deviation_pct": 1.713432803154444,
-          "selected": false
+          "selected": false,
+          "selection_role": null
         },
         {
           "event_time_ms": 1796059799999,
@@ -279,7 +394,8 @@
           "entry_price_1x": 59018.9,
           "absolute_entry_difference": 1292.189999999995,
           "entry_deviation_pct": 2.142541280550551,
-          "selected": false
+          "selected": false,
+          "selection_role": null
         }
       ],
       "episode": {
@@ -303,7 +419,7 @@
             "window_end_before_event": 1796010299999
           },
           "24h": {
-            "prior_high": 60985.0,
+            "prior_high": 60985,
             "prior_low": 58200.1,
             "extreme_range_percentile": 0.8731,
             "directional_edge_20pct": true,
@@ -318,7 +434,7 @@
         "non_accepting_15m_closes": 0,
         "execution_tests": [
           {
-            "stop_buffer_multiple": 1.0,
+            "stop_buffer_multiple": 1,
             "entry_time_ms": 1796012100000,
             "entry_policy": "next 1M open strictly after closed 15M confirmation",
             "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
@@ -339,7 +455,7 @@
             "bars_held": 200
           },
           {
-            "stop_buffer_multiple": 2.0,
+            "stop_buffer_multiple": 2,
             "entry_time_ms": 1796012100000,
             "entry_policy": "next 1M open strictly after closed 15M confirmation",
             "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
@@ -360,7 +476,7 @@
             "bars_held": 201
           },
           {
-            "stop_buffer_multiple": 3.0,
+            "stop_buffer_multiple": 3,
             "entry_time_ms": 1796012100000,
             "entry_policy": "next 1M open strictly after closed 15M confirmation",
             "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
@@ -381,7 +497,116 @@
             "bars_held": 201
           }
         ]
-      }
+      },
+      "episodes": [
+        {
+          "episode_index": 1,
+          "episode_role": "primary_reference_match",
+          "selection_entry_price": 60343.9,
+          "selection_entry_difference": 32.81000000000495,
+          "selection_entry_deviation_pct": 0.05440127180590659,
+          "event_time_ms": 1796011199999,
+          "event_time_utc": "2026-11-30T03:59:59.999Z",
+          "event_type": "BEARISH_UTAD_RECLAIM",
+          "final_state": "CONFIRMED",
+          "reason": "closed 15M candle accepted beyond the frozen micro-edge",
+          "trigger_time_ms": 1796011859999,
+          "trigger_time_utc": "2026-11-30T04:10:59.999Z",
+          "confirmation_time_ms": 1796012099999,
+          "confirmation_time_utc": "2026-11-30T04:14:59.999Z",
+          "event_extreme": 60631.5,
+          "prior_range_location": {
+            "4h": {
+              "prior_high": 60594.5,
+              "prior_low": 59619.2,
+              "extreme_range_percentile": 1.0379,
+              "directional_edge_20pct": true,
+              "window_bars": 16,
+              "window_end_before_event": 1796010299999
+            },
+            "24h": {
+              "prior_high": 60985,
+              "prior_low": 58200.1,
+              "extreme_range_percentile": 0.8731,
+              "directional_edge_20pct": true,
+              "window_bars": 96,
+              "window_end_before_event": 1796010299999
+            }
+          },
+          "one_minute_reclaimed": false,
+          "reclaim_count": 0,
+          "micro_break_attempts": 1,
+          "rearm_15m_closes": 0,
+          "non_accepting_15m_closes": 0,
+          "execution_tests": [
+            {
+              "stop_buffer_multiple": 1,
+              "entry_time_ms": 1796012100000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 60343.9,
+              "stop_price": 60661.4,
+              "tp1_price": 60026.4,
+              "tp2_price": 59708.9,
+              "risk_price": 317.5,
+              "median_prior_1m_range": 29.900000000001455,
+              "stop_buffer": 29.900000000001455,
+              "horizon_end_time_ms": 1796033700000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1796033700000,
+              "outcome": "TP2_REACHED_AFTER_TP1",
+              "first_barrier_time_ms": 1796024099999,
+              "tp1_time_ms": 1796016719999,
+              "tp2_time_ms": 1796024099999,
+              "bars_held": 200
+            },
+            {
+              "stop_buffer_multiple": 2,
+              "entry_time_ms": 1796012100000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 60343.9,
+              "stop_price": 60691.3,
+              "tp1_price": 59996.5,
+              "tp2_price": 59649.1,
+              "risk_price": 347.40000000000146,
+              "median_prior_1m_range": 29.900000000001455,
+              "stop_buffer": 59.80000000000291,
+              "horizon_end_time_ms": 1796033700000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1796033700000,
+              "outcome": "TP2_REACHED_AFTER_TP1",
+              "first_barrier_time_ms": 1796024159999,
+              "tp1_time_ms": 1796016719999,
+              "tp2_time_ms": 1796024159999,
+              "bars_held": 201
+            },
+            {
+              "stop_buffer_multiple": 3,
+              "entry_time_ms": 1796012100000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 60343.9,
+              "stop_price": 60721.200000000004,
+              "tp1_price": 59966.6,
+              "tp2_price": 59589.299999999996,
+              "risk_price": 377.3000000000029,
+              "median_prior_1m_range": 29.900000000001455,
+              "stop_buffer": 89.70000000000437,
+              "horizon_end_time_ms": 1796033700000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1796033700000,
+              "outcome": "TP2_REACHED_AFTER_TP1",
+              "first_barrier_time_ms": 1796024159999,
+              "tp1_time_ms": 1796019419999,
+              "tp2_time_ms": 1796024159999,
+              "bars_held": 201
+            }
+          ]
+        }
+      ],
+      "episode_count": 1,
+      "episode_selection_policy": "nearest_reference_entry"
     },
     {
       "setup_id": "SHORT_2026-11-30_1344",
@@ -402,7 +627,8 @@
           "entry_price_1x": 59277.7,
           "absolute_entry_difference": 27.099999999998545,
           "entry_deviation_pct": 0.04573793345552374,
-          "selected": true
+          "selected": true,
+          "selection_role": "primary_reference_match"
         },
         {
           "event_time_ms": 1796059799999,
@@ -411,7 +637,8 @@
           "entry_price_1x": 59018.9,
           "absolute_entry_difference": 231.6999999999971,
           "entry_deviation_pct": 0.39105089231163415,
-          "selected": false
+          "selected": false,
+          "selection_role": null
         },
         {
           "event_time_ms": 1796002199999,
@@ -420,7 +647,8 @@
           "entry_price_1x": 59860.9,
           "absolute_entry_difference": 610.3000000000029,
           "entry_deviation_pct": 1.0300317633914304,
-          "selected": false
+          "selected": false,
+          "selection_role": null
         },
         {
           "event_time_ms": 1796007599999,
@@ -429,7 +657,8 @@
           "entry_price_1x": 60270.5,
           "absolute_entry_difference": 1019.9000000000015,
           "entry_deviation_pct": 1.721332779752444,
-          "selected": false
+          "selected": false,
+          "selection_role": null
         },
         {
           "event_time_ms": 1796011199999,
@@ -438,7 +667,8 @@
           "entry_price_1x": 60343.9,
           "absolute_entry_difference": 1093.300000000003,
           "entry_deviation_pct": 1.8452133818054213,
-          "selected": false
+          "selected": false,
+          "selection_role": null
         }
       ],
       "episode": {
@@ -454,7 +684,7 @@
         "event_extreme": 59898.9,
         "prior_range_location": {
           "4h": {
-            "prior_high": 59765.0,
+            "prior_high": 59765,
             "prior_low": 58947.3,
             "extreme_range_percentile": 1.1638,
             "directional_edge_20pct": true,
@@ -462,7 +692,7 @@
             "window_end_before_event": 1796042699999
           },
           "24h": {
-            "prior_high": 60985.0,
+            "prior_high": 60985,
             "prior_low": 58738.6,
             "extreme_range_percentile": 0.5165,
             "directional_edge_20pct": false,
@@ -477,7 +707,7 @@
         "non_accepting_15m_closes": 0,
         "execution_tests": [
           {
-            "stop_buffer_multiple": 1.0,
+            "stop_buffer_multiple": 1,
             "entry_time_ms": 1796046300000,
             "entry_policy": "next 1M open strictly after closed 15M confirmation",
             "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
@@ -498,7 +728,7 @@
             "horizon_complete": true
           },
           {
-            "stop_buffer_multiple": 2.0,
+            "stop_buffer_multiple": 2,
             "entry_time_ms": 1796046300000,
             "entry_policy": "next 1M open strictly after closed 15M confirmation",
             "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
@@ -519,7 +749,7 @@
             "horizon_complete": true
           },
           {
-            "stop_buffer_multiple": 3.0,
+            "stop_buffer_multiple": 3,
             "entry_time_ms": 1796046300000,
             "entry_policy": "next 1M open strictly after closed 15M confirmation",
             "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
@@ -540,7 +770,116 @@
             "horizon_complete": true
           }
         ]
-      }
+      },
+      "episodes": [
+        {
+          "episode_index": 1,
+          "episode_role": "primary_reference_match",
+          "selection_entry_price": 59277.7,
+          "selection_entry_difference": 27.099999999998545,
+          "selection_entry_deviation_pct": 0.04573793345552374,
+          "event_time_ms": 1796043599999,
+          "event_time_utc": "2026-11-30T12:59:59.999Z",
+          "event_type": "BEARISH_UTAD_RECLAIM",
+          "final_state": "CONFIRMED",
+          "reason": "closed 15M candle accepted beyond the frozen micro-edge",
+          "trigger_time_ms": 1796045399999,
+          "trigger_time_utc": "2026-11-30T13:29:59.999Z",
+          "confirmation_time_ms": 1796046299999,
+          "confirmation_time_utc": "2026-11-30T13:44:59.999Z",
+          "event_extreme": 59898.9,
+          "prior_range_location": {
+            "4h": {
+              "prior_high": 59765,
+              "prior_low": 58947.3,
+              "extreme_range_percentile": 1.1638,
+              "directional_edge_20pct": true,
+              "window_bars": 16,
+              "window_end_before_event": 1796042699999
+            },
+            "24h": {
+              "prior_high": 60985,
+              "prior_low": 58738.6,
+              "extreme_range_percentile": 0.5165,
+              "directional_edge_20pct": false,
+              "window_bars": 96,
+              "window_end_before_event": 1796042699999
+            }
+          },
+          "one_minute_reclaimed": true,
+          "reclaim_count": 4,
+          "micro_break_attempts": 5,
+          "rearm_15m_closes": 0,
+          "non_accepting_15m_closes": 0,
+          "execution_tests": [
+            {
+              "stop_buffer_multiple": 1,
+              "entry_time_ms": 1796046300000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 59277.7,
+              "stop_price": 59972.8,
+              "tp1_price": 58582.59999999999,
+              "tp2_price": 57887.499999999985,
+              "risk_price": 695.1000000000058,
+              "median_prior_1m_range": 73.90000000000146,
+              "stop_buffer": 73.90000000000146,
+              "horizon_end_time_ms": 1796067900000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1796067900000,
+              "outcome": "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+              "tp1_time_ms": 1796052599999,
+              "bars_held": 360,
+              "last_observed_close_ms": 1796067899999,
+              "horizon_complete": true
+            },
+            {
+              "stop_buffer_multiple": 2,
+              "entry_time_ms": 1796046300000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 59277.7,
+              "stop_price": 60046.700000000004,
+              "tp1_price": 58508.69999999999,
+              "tp2_price": 57739.69999999998,
+              "risk_price": 769.0000000000073,
+              "median_prior_1m_range": 73.90000000000146,
+              "stop_buffer": 147.8000000000029,
+              "horizon_end_time_ms": 1796067900000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1796067900000,
+              "outcome": "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+              "tp1_time_ms": 1796052659999,
+              "bars_held": 360,
+              "last_observed_close_ms": 1796067899999,
+              "horizon_complete": true
+            },
+            {
+              "stop_buffer_multiple": 3,
+              "entry_time_ms": 1796046300000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 59277.7,
+              "stop_price": 60120.600000000006,
+              "tp1_price": 58434.79999999999,
+              "tp2_price": 57591.89999999998,
+              "risk_price": 842.9000000000087,
+              "median_prior_1m_range": 73.90000000000146,
+              "stop_buffer": 221.70000000000437,
+              "horizon_end_time_ms": 1796067900000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1796067900000,
+              "outcome": "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+              "tp1_time_ms": 1796052719999,
+              "bars_held": 360,
+              "last_observed_close_ms": 1796067899999,
+              "horizon_complete": true
+            }
+          ]
+        }
+      ],
+      "episode_count": 1,
+      "episode_selection_policy": "nearest_reference_entry"
     },
     {
       "setup_id": "LONG_2026-12-05",
@@ -561,7 +900,8 @@
           "entry_price_1x": 42283.8,
           "absolute_entry_difference": 143.5899999999965,
           "entry_deviation_pct": 0.3384370332466751,
-          "selected": true
+          "selected": true,
+          "selection_role": "primary_reference_match"
         },
         {
           "event_time_ms": 1796478299999,
@@ -570,7 +910,8 @@
           "entry_price_1x": 43046.5,
           "absolute_entry_difference": 619.1100000000006,
           "entry_deviation_pct": 1.4592224504029134,
-          "selected": false
+          "selected": false,
+          "selection_role": null
         }
       ],
       "episode": {
@@ -583,7 +924,7 @@
         "trigger_time_utc": "2026-12-05T13:42:59.999000Z",
         "confirmation_time_ms": 1796478299999,
         "confirmation_time_utc": "2026-12-05T13:44:59.999000Z",
-        "event_extreme": 41420.0,
+        "event_extreme": 41420,
         "prior_range_location": {
           "4h": {
             "prior_high": 45035.1,
@@ -594,7 +935,7 @@
             "window_end_before_event": 1796476499999
           },
           "24h": {
-            "prior_high": 52775.0,
+            "prior_high": 52775,
             "prior_low": 40797.1,
             "extreme_range_percentile": 0.052,
             "directional_edge_20pct": true,
@@ -609,7 +950,7 @@
         "non_accepting_15m_closes": 0,
         "execution_tests": [
           {
-            "stop_buffer_multiple": 1.0,
+            "stop_buffer_multiple": 1,
             "entry_time_ms": 1796478300000,
             "entry_policy": "next 1M open strictly after closed 15M confirmation",
             "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
@@ -630,17 +971,17 @@
             "bars_held": 218
           },
           {
-            "stop_buffer_multiple": 2.0,
+            "stop_buffer_multiple": 2,
             "entry_time_ms": 1796478300000,
             "entry_policy": "next 1M open strictly after closed 15M confirmation",
             "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
             "entry_price": 42283.8,
-            "stop_price": 41041.0,
+            "stop_price": 41041,
             "tp1_price": 43526.600000000006,
             "tp2_price": 44769.40000000001,
             "risk_price": 1242.800000000003,
             "median_prior_1m_range": 189.5,
-            "stop_buffer": 379.0,
+            "stop_buffer": 379,
             "horizon_end_time_ms": 1796499900000,
             "observation_cutoff_time_ms": 1798243199999,
             "observation_end_exclusive_ms": 1796499900000,
@@ -651,7 +992,7 @@
             "bars_held": 219
           },
           {
-            "stop_buffer_multiple": 3.0,
+            "stop_buffer_multiple": 3,
             "entry_time_ms": 1796478300000,
             "entry_policy": "next 1M open strictly after closed 15M confirmation",
             "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
@@ -672,7 +1013,116 @@
             "horizon_complete": true
           }
         ]
-      }
+      },
+      "episodes": [
+        {
+          "episode_index": 1,
+          "episode_role": "primary_reference_match",
+          "selection_entry_price": 42283.8,
+          "selection_entry_difference": 143.5899999999965,
+          "selection_entry_deviation_pct": 0.3384370332466751,
+          "event_time_ms": 1796477399999,
+          "event_time_utc": "2026-12-05T13:29:59.999Z",
+          "event_type": "BULLISH_SPRING_RECLAIM",
+          "final_state": "CONFIRMED",
+          "reason": "closed 15M candle accepted beyond the frozen micro-edge",
+          "trigger_time_ms": 1796478179999,
+          "trigger_time_utc": "2026-12-05T13:42:59.999Z",
+          "confirmation_time_ms": 1796478299999,
+          "confirmation_time_utc": "2026-12-05T13:44:59.999Z",
+          "event_extreme": 41420,
+          "prior_range_location": {
+            "4h": {
+              "prior_high": 45035.1,
+              "prior_low": 40797.1,
+              "extreme_range_percentile": 0.147,
+              "directional_edge_20pct": true,
+              "window_bars": 16,
+              "window_end_before_event": 1796476499999
+            },
+            "24h": {
+              "prior_high": 52775,
+              "prior_low": 40797.1,
+              "extreme_range_percentile": 0.052,
+              "directional_edge_20pct": true,
+              "window_bars": 96,
+              "window_end_before_event": 1796476499999
+            }
+          },
+          "one_minute_reclaimed": true,
+          "reclaim_count": 1,
+          "micro_break_attempts": 2,
+          "rearm_15m_closes": 0,
+          "non_accepting_15m_closes": 0,
+          "execution_tests": [
+            {
+              "stop_buffer_multiple": 1,
+              "entry_time_ms": 1796478300000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 42283.8,
+              "stop_price": 41230.5,
+              "tp1_price": 43337.100000000006,
+              "tp2_price": 44390.40000000001,
+              "risk_price": 1053.300000000003,
+              "median_prior_1m_range": 189.5,
+              "stop_buffer": 189.5,
+              "horizon_end_time_ms": 1796499900000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1796499900000,
+              "outcome": "TP2_REACHED_AFTER_TP1",
+              "first_barrier_time_ms": 1796491379999,
+              "tp1_time_ms": 1796479859999,
+              "tp2_time_ms": 1796491379999,
+              "bars_held": 218
+            },
+            {
+              "stop_buffer_multiple": 2,
+              "entry_time_ms": 1796478300000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 42283.8,
+              "stop_price": 41041,
+              "tp1_price": 43526.600000000006,
+              "tp2_price": 44769.40000000001,
+              "risk_price": 1242.800000000003,
+              "median_prior_1m_range": 189.5,
+              "stop_buffer": 379,
+              "horizon_end_time_ms": 1796499900000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1796499900000,
+              "outcome": "TP2_REACHED_AFTER_TP1",
+              "first_barrier_time_ms": 1796491439999,
+              "tp1_time_ms": 1796480399999,
+              "tp2_time_ms": 1796491439999,
+              "bars_held": 219
+            },
+            {
+              "stop_buffer_multiple": 3,
+              "entry_time_ms": 1796478300000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 42283.8,
+              "stop_price": 40851.5,
+              "tp1_price": 43716.100000000006,
+              "tp2_price": 45148.40000000001,
+              "risk_price": 1432.300000000003,
+              "median_prior_1m_range": 189.5,
+              "stop_buffer": 568.5,
+              "horizon_end_time_ms": 1796499900000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1796499900000,
+              "outcome": "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+              "tp1_time_ms": 1796480699999,
+              "bars_held": 360,
+              "last_observed_close_ms": 1796499899999,
+              "horizon_complete": true
+            }
+          ]
+        }
+      ],
+      "episode_count": 1,
+      "episode_selection_policy": "nearest_reference_entry"
     },
     {
       "setup_id": "LONG_2026-12-16",
@@ -693,7 +1143,8 @@
           "entry_price_1x": 42992.7,
           "absolute_entry_difference": 36.270000000004075,
           "entry_deviation_pct": 0.08429204789239453,
-          "selected": true
+          "selected": true,
+          "selection_role": "primary_reference_match"
         },
         {
           "event_time_ms": 1797439499999,
@@ -702,7 +1153,8 @@
           "entry_price_1x": 42971.6,
           "absolute_entry_difference": 57.37000000000262,
           "entry_deviation_pct": 0.133328778262651,
-          "selected": false
+          "selected": true,
+          "selection_role": "preserved_additional_episode"
         }
       ],
       "episode": {
@@ -719,7 +1171,7 @@
         "prior_range_location": {
           "4h": {
             "prior_high": 43744.1,
-            "prior_low": 42522.0,
+            "prior_low": 42522,
             "extreme_range_percentile": -0.0272,
             "directional_edge_20pct": true,
             "window_bars": 16,
@@ -727,7 +1179,7 @@
           },
           "24h": {
             "prior_high": 45779.2,
-            "prior_low": 42522.0,
+            "prior_low": 42522,
             "extreme_range_percentile": -0.0102,
             "directional_edge_20pct": true,
             "window_bars": 96,
@@ -741,7 +1193,7 @@
         "non_accepting_15m_closes": 0,
         "execution_tests": [
           {
-            "stop_buffer_multiple": 1.0,
+            "stop_buffer_multiple": 1,
             "entry_time_ms": 1797446700000,
             "entry_policy": "next 1M open strictly after closed 15M confirmation",
             "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
@@ -762,7 +1214,7 @@
             "bars_held": 162
           },
           {
-            "stop_buffer_multiple": 2.0,
+            "stop_buffer_multiple": 2,
             "entry_time_ms": 1797446700000,
             "entry_policy": "next 1M open strictly after closed 15M confirmation",
             "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
@@ -783,7 +1235,7 @@
             "bars_held": 228
           },
           {
-            "stop_buffer_multiple": 3.0,
+            "stop_buffer_multiple": 3,
             "entry_time_ms": 1797446700000,
             "entry_policy": "next 1M open strictly after closed 15M confirmation",
             "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
@@ -804,14 +1256,259 @@
             "bars_held": 347
           }
         ]
-      }
+      },
+      "episodes": [
+        {
+          "episode_index": 1,
+          "episode_role": "preserved_additional_episode",
+          "selection_entry_price": 42971.6,
+          "selection_entry_difference": 57.37000000000262,
+          "selection_entry_deviation_pct": 0.133328778262651,
+          "event_time_ms": 1797439499999,
+          "event_time_utc": "2026-12-16T16:44:59.999Z",
+          "event_type": "BULLISH_SPRING_RECLAIM",
+          "final_state": "CONFIRMED",
+          "reason": "closed 15M candle accepted beyond the frozen micro-edge",
+          "trigger_time_ms": 1797440879999,
+          "trigger_time_utc": "2026-12-16T17:07:59.999Z",
+          "confirmation_time_ms": 1797441299999,
+          "confirmation_time_utc": "2026-12-16T17:14:59.999Z",
+          "event_extreme": 42522,
+          "prior_range_location": {
+            "4h": {
+              "prior_high": 44431,
+              "prior_low": 42616.7,
+              "extreme_range_percentile": -0.0522,
+              "directional_edge_20pct": true,
+              "window_bars": 16,
+              "window_end_before_event": 1797438599999
+            },
+            "24h": {
+              "prior_high": 45848.2,
+              "prior_low": 42616.7,
+              "extreme_range_percentile": -0.0293,
+              "directional_edge_20pct": true,
+              "window_bars": 96,
+              "window_end_before_event": 1797438599999
+            }
+          },
+          "one_minute_reclaimed": true,
+          "reclaim_count": 2,
+          "micro_break_attempts": 3,
+          "rearm_15m_closes": 0,
+          "non_accepting_15m_closes": 0,
+          "execution_tests": [
+            {
+              "stop_buffer_multiple": 1,
+              "entry_time_ms": 1797441300000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 42971.6,
+              "stop_price": 42464.8,
+              "tp1_price": 43478.399999999994,
+              "tp2_price": 43985.19999999999,
+              "risk_price": 506.79999999999563,
+              "median_prior_1m_range": 57.19999999999709,
+              "stop_buffer": 57.19999999999709,
+              "horizon_end_time_ms": 1797462900000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1797462900000,
+              "outcome": "TP2_REACHED_AFTER_TP1",
+              "first_barrier_time_ms": 1797453299999,
+              "tp1_time_ms": 1797447239999,
+              "tp2_time_ms": 1797453299999,
+              "bars_held": 200
+            },
+            {
+              "stop_buffer_multiple": 2,
+              "entry_time_ms": 1797441300000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 42971.6,
+              "stop_price": 42407.600000000006,
+              "tp1_price": 43535.59999999999,
+              "tp2_price": 44099.599999999984,
+              "risk_price": 563.9999999999927,
+              "median_prior_1m_range": 57.19999999999709,
+              "stop_buffer": 114.39999999999418,
+              "horizon_end_time_ms": 1797462900000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1797462900000,
+              "outcome": "TP2_REACHED_AFTER_TP1",
+              "first_barrier_time_ms": 1797456419999,
+              "tp1_time_ms": 1797447239999,
+              "tp2_time_ms": 1797456419999,
+              "bars_held": 252
+            },
+            {
+              "stop_buffer_multiple": 3,
+              "entry_time_ms": 1797441300000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 42971.6,
+              "stop_price": 42350.40000000001,
+              "tp1_price": 43592.79999999999,
+              "tp2_price": 44213.99999999998,
+              "risk_price": 621.1999999999898,
+              "median_prior_1m_range": 57.19999999999709,
+              "stop_buffer": 171.59999999999127,
+              "horizon_end_time_ms": 1797462900000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1797462900000,
+              "outcome": "TP2_REACHED_AFTER_TP1",
+              "first_barrier_time_ms": 1797460379999,
+              "tp1_time_ms": 1797448079999,
+              "tp2_time_ms": 1797460379999,
+              "bars_held": 318
+            }
+          ]
+        },
+        {
+          "episode_index": 2,
+          "episode_role": "primary_reference_match",
+          "selection_entry_price": 42992.7,
+          "selection_entry_difference": 36.270000000004075,
+          "selection_entry_deviation_pct": 0.08429204789239453,
+          "event_time_ms": 1797445799999,
+          "event_time_utc": "2026-12-16T18:29:59.999Z",
+          "event_type": "BULLISH_SPRING_RECLAIM",
+          "final_state": "CONFIRMED",
+          "reason": "closed 15M candle accepted beyond the frozen micro-edge",
+          "trigger_time_ms": 1797446279999,
+          "trigger_time_utc": "2026-12-16T18:37:59.999Z",
+          "confirmation_time_ms": 1797446699999,
+          "confirmation_time_utc": "2026-12-16T18:44:59.999Z",
+          "event_extreme": 42488.8,
+          "prior_range_location": {
+            "4h": {
+              "prior_high": 43744.1,
+              "prior_low": 42522,
+              "extreme_range_percentile": -0.0272,
+              "directional_edge_20pct": true,
+              "window_bars": 16,
+              "window_end_before_event": 1797444899999
+            },
+            "24h": {
+              "prior_high": 45779.2,
+              "prior_low": 42522,
+              "extreme_range_percentile": -0.0102,
+              "directional_edge_20pct": true,
+              "window_bars": 96,
+              "window_end_before_event": 1797444899999
+            }
+          },
+          "one_minute_reclaimed": false,
+          "reclaim_count": 0,
+          "micro_break_attempts": 1,
+          "rearm_15m_closes": 0,
+          "non_accepting_15m_closes": 0,
+          "execution_tests": [
+            {
+              "stop_buffer_multiple": 1,
+              "entry_time_ms": 1797446700000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 42992.7,
+              "stop_price": 42431.600000000006,
+              "tp1_price": 43553.79999999999,
+              "tp2_price": 44114.89999999998,
+              "risk_price": 561.0999999999913,
+              "median_prior_1m_range": 57.19999999999709,
+              "stop_buffer": 57.19999999999709,
+              "horizon_end_time_ms": 1797468300000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1797468300000,
+              "outcome": "TP2_REACHED_AFTER_TP1",
+              "first_barrier_time_ms": 1797456419999,
+              "tp1_time_ms": 1797447239999,
+              "tp2_time_ms": 1797456419999,
+              "bars_held": 162
+            },
+            {
+              "stop_buffer_multiple": 2,
+              "entry_time_ms": 1797446700000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 42992.7,
+              "stop_price": 42374.40000000001,
+              "tp1_price": 43610.999999999985,
+              "tp2_price": 44229.299999999974,
+              "risk_price": 618.2999999999884,
+              "median_prior_1m_range": 57.19999999999709,
+              "stop_buffer": 114.39999999999418,
+              "horizon_end_time_ms": 1797468300000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1797468300000,
+              "outcome": "TP2_REACHED_AFTER_TP1",
+              "first_barrier_time_ms": 1797460379999,
+              "tp1_time_ms": 1797448079999,
+              "tp2_time_ms": 1797460379999,
+              "bars_held": 228
+            },
+            {
+              "stop_buffer_multiple": 3,
+              "entry_time_ms": 1797446700000,
+              "entry_policy": "next 1M open strictly after closed 15M confirmation",
+              "target_model": "fixed_R_benchmark_TP1_1R_TP2_2R_not_structural_targets",
+              "entry_price": 42992.7,
+              "stop_price": 42317.20000000001,
+              "tp1_price": 43668.19999999998,
+              "tp2_price": 44343.69999999997,
+              "risk_price": 675.4999999999854,
+              "median_prior_1m_range": 57.19999999999709,
+              "stop_buffer": 171.59999999999127,
+              "horizon_end_time_ms": 1797468300000,
+              "observation_cutoff_time_ms": 1798243199999,
+              "observation_end_exclusive_ms": 1797468300000,
+              "outcome": "TP2_REACHED_AFTER_TP1",
+              "first_barrier_time_ms": 1797467519999,
+              "tp1_time_ms": 1797450239999,
+              "tp2_time_ms": 1797467519999,
+              "bars_held": 347
+            }
+          ]
+        }
+      ],
+      "episode_count": 2,
+      "episode_selection_policy": "explicit_event_time_anchors",
+      "trade_independence_note": "Keep 16:44 and 18:29 as separate episodes in audit/reports; do not automatically count them as independent trades because they may belong to the same broader bullish leg."
     }
   ],
   "limitations": [
-    "This cohort contains five hand-selected historical setups and is not an independent sample or a statistically validated expectancy estimate.",
-    "Reference-entry matching is a retrospective alignment step to map the preselected chart entries to their closest confirmed audit episodes; it is not a live entry rule.",
+    "This cohort contains five hand-selected historical setup groups and is not an independent sample or a statistically validated expectancy estimate.",
+    "Explicitly anchored episodes are retained as separate detector episodes under their original setup group; they are not automatically counted as independent trades.",
+    "For backward compatibility, episode refers to the reference-matched representative; episodes contains every selected episode in that setup group.",
     "Benchmark outcomes use next 1M open after closed 15M confirmation, fixed TP1=1R and TP2=2R, and prior-15-bar median-range stop buffers.",
     "OHLC outcomes are hypothetical touch proxies and exclude fees, spread, slippage, queue position and partial fills.",
     "The upstream Replay must contain the selected UTC dates and the local 1M database must cover each selected episode's full six-hour execution horizon."
-  ]
+  ],
+  "episode_grouping_policy": "preserve_explicit_utc_episodes_under_the_same_setup_group; do_not_assume_nested_episodes_are_independent_trades",
+  "selected_episode_count": 6,
+  "representative_setup_summary_note": "The setup-level commonality and stop-buffer summary count one reference-matched representative episode per setup group. Additional preserved episodes are reported separately.",
+  "episode_level_stop_buffer_sensitivity": {
+    "1x": {
+      "episode_rows": 6,
+      "outcome_counts": {
+        "TP2_REACHED_AFTER_TP1": 5,
+        "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1
+      },
+      "independence_note": "Episode rows may belong to the same broader market move and are not an independent-trade sample."
+    },
+    "2x": {
+      "episode_rows": 6,
+      "outcome_counts": {
+        "TP2_REACHED_AFTER_TP1": 5,
+        "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 1
+      },
+      "independence_note": "Episode rows may belong to the same broader market move and are not an independent-trade sample."
+    },
+    "3x": {
+      "episode_rows": 6,
+      "outcome_counts": {
+        "TP2_REACHED_AFTER_TP1": 4,
+        "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON": 2
+      },
+      "independence_note": "Episode rows may belong to the same broader market move and are not an independent-trade sample."
+    }
+  }
 }

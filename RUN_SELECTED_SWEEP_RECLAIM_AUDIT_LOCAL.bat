@@ -7,15 +7,16 @@ echo ============================================================
 echo       BTCUSDT - SELECTED FIVE SETUP SWEEP/RECLAIM AUDIT
 echo ============================================================
 echo.
-echo This report includes only the five preselected setups:
+echo This report includes five preselected setup groups and six episode records:
 echo   SHORT 2026-11-27
 echo   SHORT 2026-11-30 (04:14 UTC reference)
 echo   SHORT 2026-11-30 (13:44 UTC reference)
 echo   LONG  2026-12-05
-echo   LONG  2026-12-16
+echo   LONG  2026-12-16 (16:44 and 18:29 UTC kept as separate episodes)
 echo.
 echo No Dec 26 data or setup is included.
-echo The selection uses UTC date, side and proximity to the fixed
+echo Explicit LONG 16/12 UTC anchors are preserved separately under one setup group.
+echo The other setup groups use UTC date, side and proximity to the fixed
 echo reference Entry price. TP/SL outcomes do not select the event.
 echo.
 
@@ -69,7 +70,7 @@ set "REPORT_EXIT=5"
 echo.
 if "%REPORT_EXIT%"=="0" (
   echo ============================================================
-  echo          SELECTED FIVE-SETUP REPORT COMPLETED
+  echo     SELECTED REPORT COMPLETED - 5 SETUPS / 6 EPISODES
   echo ============================================================
   echo JSON: %OUTPUT%
   echo CSV:  %TRADES%
