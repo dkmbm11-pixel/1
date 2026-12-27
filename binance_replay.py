@@ -23,7 +23,8 @@ class ReplayCancelled(RuntimeError):
 
 class HistoricalReplayProvider:
     SYMBOL = "BTCUSDT"
-    MAX_REPLAY_DAYS = 180
+    MAX_REPLAY_DAYS = 240
+    MAX_EXECUTION_TAPE_DAYS = MAX_REPLAY_DAYS
     PAGE_LIMIT = 1000
     INTERVAL_MS = {
         "5m": 5 * 60 * 1000,
