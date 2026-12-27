@@ -99,18 +99,20 @@ def run():
             writer.writerow({
                 "close_time_ms": 899_999, "replay_open": 100, "replay_high": 105,
                 "replay_low": 98, "replay_close": 100,
-                "decision_engine_v2_reversal_short_event_candle_closed": "True",
-                "decision_engine_v2_reversal_short_event_time_ms": 899_999,
-                "decision_engine_v2_reversal_short_event_type": "BEARISH_UTAD_RECLAIM",
-                "decision_engine_v2_reversal_short_sweep_extreme": 105,
-            })
-            writer.writerow({
-                "close_time_ms": 1_799_999, "replay_open": 100, "replay_high": 100,
-                "replay_low": 96, "replay_close": 97,
                 "decision_engine_v2_reversal_short_event_candle_closed": "False",
                 "decision_engine_v2_reversal_short_event_time_ms": "",
                 "decision_engine_v2_reversal_short_event_type": "",
                 "decision_engine_v2_reversal_short_sweep_extreme": "",
+            })
+            # The engine publishes the closed-event flag on the following
+            # Replay row while preserving the original event candle timestamp.
+            writer.writerow({
+                "close_time_ms": 1_799_999, "replay_open": 100, "replay_high": 100,
+                "replay_low": 96, "replay_close": 97,
+                "decision_engine_v2_reversal_short_event_candle_closed": "True",
+                "decision_engine_v2_reversal_short_event_time_ms": 899_999,
+                "decision_engine_v2_reversal_short_event_type": "BEARISH_UTAD_RECLAIM",
+                "decision_engine_v2_reversal_short_sweep_extreme": 105,
             })
 
         report = run_audit(replay, db, 899_999, 900_000, 0.5)
@@ -124,6 +126,7 @@ def run():
         assert len(tests) == 3, tests
         assert all(x["outcome"] == "TP2_REACHED_AFTER_TP1" for x in tests), tests
         assert report["execution_summary"]["confirmed_episode_count"] == 1
+        print("delayed_event_notification_deduplication: PASS")
         print("chronological_shadow_and_execution_audit_integration: PASS")
         # Backward-compatible marker for older local updater source validation.
         print("chronological_shadow_audit_integration: PASS (legacy validation alias)")
