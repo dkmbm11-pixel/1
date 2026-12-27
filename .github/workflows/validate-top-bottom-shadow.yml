@@ -459,6 +459,7 @@ jobs:
 
           broad = json.loads(Path("TOP_BOTTOM_EXECUTION_AUDIT.json").read_text(encoding="utf-8-sig"))
           report = json.loads(Path("BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS.json").read_text(encoding="utf-8-sig"))
+          assert report["schema_version"] == "1.3"
           integrity = report["data_integrity"]
           assert integrity["episode_count"] == len(broad["episodes"])
           assert integrity["confirmed_episode_count"] == broad["final_states"]["CONFIRMED"]
