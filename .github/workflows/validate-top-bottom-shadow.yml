@@ -7,6 +7,8 @@ on:
       - "top_bottom_detector_shadow.py"
       - "audit_top_bottom_shadow.py"
       - "SELF_TEST_top_bottom_shadow.py"
+      - "RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat"
+      - "UPDATE_Binance_1.0.bat"
       - ".github/workflows/validate-top-bottom-shadow.yml"
   workflow_dispatch:
 
@@ -28,9 +30,22 @@ jobs:
           python-version: "3.12"
 
       - name: Compile shadow detector
-        run: python -m py_compile top_bottom_detector_shadow.py
+        run: python -m py_compile top_bottom_detector_shadow.py audit_top_bottom_shadow.py SELF_TEST_top_bottom_shadow.py
 
       - name: Run deterministic no-lookahead and data-integrity tests
         run: python top_bottom_detector_shadow.py
-      - name: Run chronological SQLite/CSV integration test
+      - name: Run chronological SQLite/CSV and execution benchmark integration tests
         run: python SELF_TEST_top_bottom_shadow.py
+
+      - name: Validate local launcher and updater wiring
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          runner = Path("RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat").read_text(encoding="utf-8")
+          updater = Path("UPDATE_Binance_1.0.bat").read_text(encoding="utf-8")
+          for marker in ("market_database_local", "--stop-buffer-multipliers", "TOP_BOTTOM_EXECUTION_AUDIT.json", "TOP_BOTTOM_EXECUTION_TRADES.csv"):
+              assert marker in runner, marker
+          assert "RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat" in updater
+          assert "def simulate_confirmed_trade" in Path("audit_top_bottom_shadow.py").read_text(encoding="utf-8")
+          print("local_execution_audit_wiring: PASS")
+          PY
