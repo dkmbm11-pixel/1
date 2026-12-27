@@ -652,7 +652,7 @@ def build_reversal_quality_report(
     )
 
     return {
-        "schema_version": "1.2",
+        "schema_version": "1.3",
         "report_type": "BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS",
         "method": "descriptive_grouping_of_existing_replay_audit_only",
         "data_integrity": {
