@@ -16,6 +16,9 @@ on:
       - "build_prebreakout_watch_1m_audit.py"
       - "SELF_TEST_prebreakout_watch_1m_audit.py"
       - "RUN_PREBREAKOUT_WATCH_1M_AUDIT_LOCAL.bat"
+      - "build_prebreakout_sequence_audit.py"
+      - "SELF_TEST_prebreakout_sequence_audit.py"
+      - "RUN_PREBREAKOUT_SEQUENCE_AUDIT_LOCAL.bat"
       - "summarize_selected_sweep_reclaim.py"
       - "analyze_reversal_quality_shadow.py"
       - "SELF_TEST_reversal_quality_shadow.py"
@@ -49,7 +52,7 @@ jobs:
           python-version: "3.12"
 
       - name: Compile shadow detector and quality diagnostics
-        run: python -m py_compile top_bottom_detector_shadow.py audit_top_bottom_shadow.py SELF_TEST_top_bottom_shadow.py SELF_TEST_early_entry_benchmark.py analyze_reversal_quality_shadow.py SELF_TEST_reversal_quality_shadow.py build_prebreakout_watch_1m_audit.py SELF_TEST_prebreakout_watch_1m_audit.py
+        run: python -m py_compile top_bottom_detector_shadow.py audit_top_bottom_shadow.py SELF_TEST_top_bottom_shadow.py SELF_TEST_early_entry_benchmark.py analyze_reversal_quality_shadow.py SELF_TEST_reversal_quality_shadow.py build_prebreakout_watch_1m_audit.py SELF_TEST_prebreakout_watch_1m_audit.py build_prebreakout_sequence_audit.py SELF_TEST_prebreakout_sequence_audit.py
 
       - name: Run deterministic no-lookahead and data-integrity tests
         run: python top_bottom_detector_shadow.py
@@ -61,6 +64,9 @@ jobs:
 
       - name: Run Pre-Breakout Watch 1M path audit tests
         run: python -m unittest -v SELF_TEST_prebreakout_watch_1m_audit.py
+
+      - name: Run chronological Pre-Breakout sequence audit tests
+        run: python -m unittest -v SELF_TEST_prebreakout_sequence_audit.py
 
       - name: Run reversal quality diagnostics synthetic tests
         run: python SELF_TEST_reversal_quality_shadow.py
@@ -82,6 +88,9 @@ jobs:
           watch_1m_builder = Path("build_prebreakout_watch_1m_audit.py").read_text(encoding="utf-8")
           watch_1m_test = Path("SELF_TEST_prebreakout_watch_1m_audit.py").read_text(encoding="utf-8")
           watch_1m_runner = Path("RUN_PREBREAKOUT_WATCH_1M_AUDIT_LOCAL.bat").read_text(encoding="utf-8")
+          sequence_builder = Path("build_prebreakout_sequence_audit.py").read_text(encoding="utf-8")
+          sequence_test = Path("SELF_TEST_prebreakout_sequence_audit.py").read_text(encoding="utf-8")
+          sequence_runner = Path("RUN_PREBREAKOUT_SEQUENCE_AUDIT_LOCAL.bat").read_text(encoding="utf-8")
           for marker in ("market_database_local", "--stop-buffer-multipliers", "--data-cutoff", "2026-12-25T23:45:00Z", "2026-12-25T23:59:59.999Z", "TOP_BOTTOM_EXECUTION_AUDIT.json", "TOP_BOTTOM_EXECUTION_TRADES.csv"):
               assert marker in runner, marker
           assert "RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat" in updater
@@ -91,6 +100,17 @@ jobs:
           assert "build_prebreakout_watch_1m_audit.py" in watch_1m_runner
           assert "SELF_TEST_prebreakout_watch_1m_audit.py" in watch_1m_runner
           assert "BTCUSDT_PREBREAKOUT_WATCH_1M_AUDIT.json" in watch_1m_runner
+          assert "build_prebreakout_sequence_audit.py" in updater
+          assert "SELF_TEST_prebreakout_sequence_audit.py" in updater
+          assert "RUN_PREBREAKOUT_SEQUENCE_AUDIT_LOCAL.bat" in updater
+          assert "build_prebreakout_sequence_audit.py" in sequence_runner
+          assert "SELF_TEST_prebreakout_sequence_audit.py" in sequence_runner
+          assert "BTCUSDT_PREBREAKOUT_WATCH_1M_AUDIT.json" in sequence_runner
+          assert "BTCUSDT_PREBREAKOUT_SEQUENCE_AUDIT.json" in sequence_runner
+          assert "def analyze_report" in sequence_builder
+          assert "ordered_sequence" in sequence_builder
+          assert "retrospective_direct_match" in sequence_builder
+          assert "test_acceptance_before_three_closes_is_not_strict_sequence" in sequence_test
           assert "def analyze_watch_cohort" in watch_1m_builder
           assert "def _micro_breaks" in watch_1m_builder
           assert "first_three_consecutive_1m_closes_beyond_time_ms" in watch_1m_builder
@@ -311,6 +331,28 @@ jobs:
           assert report["episode_level_stop_buffer_sensitivity"]["1x"]["episode_rows"] == 6
           assert "not an independent-trade sample" in report["episode_level_stop_buffer_sensitivity"]["1x"]["independence_note"]
           print("selected_report_artifact_integrity: PASS (5 setup groups / 6 episodes / 18 trade rows)")
+          PY
+
+      - name: Validate uploaded Pre-Breakout Watch report through chronological sequence audit
+        run: |
+          python build_prebreakout_sequence_audit.py --input BTCUSDT_PREBREAKOUT_WATCH_1M_AUDIT.json --output /tmp/BTCUSDT_PREBREAKOUT_SEQUENCE_AUDIT.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("/tmp/BTCUSDT_PREBREAKOUT_SEQUENCE_AUDIT.json").read_text(encoding="utf-8"))
+          assert report["post_cutoff_market_candles_used"] is False
+          assert report["input_report"]["watch_count"] == 38
+          all_watches = report["summary"]["all_watches"]
+          direct = report["summary"]["retrospective_direct_match_watches"]
+          non_direct = report["summary"]["non_direct_match_watches"]
+          assert all_watches["direction_valid_watch_count"] == 37
+          assert all_watches["ordered_sequence_count"] == 27
+          assert all_watches["ordered_full_sequence_within_minutes"]["60"] == 8
+          assert direct["ordered_sequence_count"] == 13
+          assert direct["ordered_full_sequence_within_minutes"]["60"] == 7
+          assert non_direct["ordered_sequence_count"] == 14
+          assert non_direct["ordered_full_sequence_within_minutes"]["60"] == 1
+          print("prebreakout_sequence_report_integrity: PASS (38 Watch IDs / ordered 27 / fast <=60m 8 / direct 7 / non-direct 1)")
           PY
 
       - name: Validate uploaded broad execution audit JSON and CSV artifacts
