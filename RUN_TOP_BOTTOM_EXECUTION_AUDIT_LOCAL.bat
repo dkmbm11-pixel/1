@@ -14,7 +14,7 @@ echo.
 set "REPLAY=binance_replay_reports\BTCUSDT_LATEST_REPLAY.csv"
 set "DBROOT=market_database_local"
 set "START=2026-11-25T00:00:00Z"
-set "END=2026-12-26T15:37:23Z"
+set "END=2026-12-16T18:45:00Z"
 set "OUTPUT=local_replay_reports\TOP_BOTTOM_EXECUTION_AUDIT.json"
 set "TRADES=local_replay_reports\TOP_BOTTOM_EXECUTION_TRADES.csv"
 
