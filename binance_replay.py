@@ -2,7 +2,7 @@
 """Historical, no-lookahead replay for Binance 1.0.
 
 The replay uses only fully closed Binance klines and the existing BTCAnalysisEngine
-rule functions. It never sends orders and never substitutes missing CoinGlass/OI data.
+rule functions. It never sends orders and only uses timestamped Binance market data.
 """
 from __future__ import annotations
 
@@ -569,9 +569,9 @@ class HistoricalReplayEngine:
             "data_quality": dataset.get("data_quality", "UNKNOWN"),
             "lookahead_control": "At each 15M close, only 15M/1H/4H/1D/5M candles with close_time_ms <= replay timestamp are supplied to the engines.",
             "missing_historical_inputs": [
-                "CoinGlass 24H/3D/7D liquidation heatmap snapshots were not available and were not fabricated.",
+                "CoinGlass Heatmap and Key Liquidation data are disabled and are not part of Replay inputs.",
                 "Historical OI, Funding and Top Trader positioning were not loaded; these remain UNKNOWN.",
-                "Replay flow uses the same signed quote-volume delta formula re-aggregated from Binance 5M Klines; it is not CoinGlass anchored CVD.",
+                "Replay flow uses the same signed quote-volume delta formula re-aggregated from Binance 5M Klines; it is not an anchored external CVD feed.",
                 "Replay is an engine-state audit, not a verified historical order fill/backtest. No Entry is executable from this report.",
             ],
         }
