@@ -108,7 +108,7 @@ def test_selected_setup_cohort_filter():
         long16_rows = [row for row in trades if row["setup_id"] == "LONG_2026-12-16"]
         assert len(long16_rows) == 6, long16_rows
         assert {row["event_time_utc"] for row in long16_rows} == {
-            "2026-12-16T16:44:59.999Z", "2026-12-16T18:29:59.999Z"
+            "2026-12-16T16:44:59.999000Z", "2026-12-16T18:29:59.999000Z"
         }
         assert {row["episode_count_for_setup"] for row in long16_rows} == {"2"}
         assert {row["setup_id"] for row in trades} == {x["setup_id"] for x in report["selected_setups"]}
