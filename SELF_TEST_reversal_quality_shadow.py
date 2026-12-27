@@ -24,7 +24,7 @@ def _episode(
                 "outcome": (outcomes or {}).get(multiple, "STOP_BEFORE_TP1"),
             })
     return {
-        "side": "LONG" if event_ms % 2 else "SHORT",
+        "side": "LONG",
         "event_time_ms": event_ms,
         "final_state": state,
         "micro_break_attempts": attempts,
