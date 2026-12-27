@@ -6,7 +6,8 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
-from audit_top_bottom_shadow import (run_audit, range_location_context,\n                                     load_1m_archive, simulate_confirmed_trade)
+from audit_top_bottom_shadow import (run_audit, range_location_context,
+                                     load_1m_archive, simulate_confirmed_trade)
 from top_bottom_detector_shadow import run_self_test
 
 
