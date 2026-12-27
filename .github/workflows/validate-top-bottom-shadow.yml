@@ -14,6 +14,8 @@ on:
       - "BACKFILL_TOP_BOTTOM_1M_LOCAL.bat"
       - "SELF_TEST_top_bottom_1m_backfill.py"
       - "summarize_selected_sweep_reclaim.py"
+      - "analyze_reversal_quality_shadow.py"
+      - "SELF_TEST_reversal_quality_shadow.py"
       - "BTCUSDT_SELECTED_SWEEP_RECLAIM_COHORT.json"
       - "RUN_SELECTED_SWEEP_RECLAIM_AUDIT_LOCAL.bat"
       - "BTCUSDT_SELECTED_SETUP_AUDIT.json"
@@ -40,8 +42,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Compile shadow detector
-        run: python -m py_compile top_bottom_detector_shadow.py audit_top_bottom_shadow.py SELF_TEST_top_bottom_shadow.py
+      - name: Compile shadow detector and quality diagnostics
+        run: python -m py_compile top_bottom_detector_shadow.py audit_top_bottom_shadow.py SELF_TEST_top_bottom_shadow.py analyze_reversal_quality_shadow.py SELF_TEST_reversal_quality_shadow.py
 
       - name: Run deterministic no-lookahead and data-integrity tests
         run: python top_bottom_detector_shadow.py
@@ -50,6 +52,9 @@ jobs:
 
       - name: Run local Futures 1m backfill safety and idempotency tests
         run: python SELF_TEST_top_bottom_1m_backfill.py
+
+      - name: Run reversal quality diagnostics synthetic tests
+        run: python SELF_TEST_reversal_quality_shadow.py
 
       - name: Validate local launcher and updater wiring
         run: |
@@ -442,3 +447,39 @@ jobs:
 
           print("broad_execution_artifact_integrity: PASS (194 episodes / 117 confirmed / 351 matched rows; chronological Entry/SL/TP invariants verified)")
           PY
+
+      - name: Build and validate reversal quality diagnostics
+        run: |
+          python analyze_reversal_quality_shadow.py --input TOP_BOTTOM_EXECUTION_AUDIT.json --selected-report BTCUSDT_SELECTED_SETUP_AUDIT.json --output BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          broad = json.loads(Path("TOP_BOTTOM_EXECUTION_AUDIT.json").read_text(encoding="utf-8-sig"))
+          report = json.loads(Path("BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS.json").read_text(encoding="utf-8-sig"))
+          integrity = report["data_integrity"]
+          assert integrity["episode_count"] == len(broad["episodes"])
+          assert integrity["confirmed_episode_count"] == broad["final_states"]["CONFIRMED"]
+          assert integrity["selected_episode_count"] == 6
+          assert integrity["post_cutoff_market_candles_used"] is False
+          assert sum(group["episode_count"] for group in report["candidate_confirmation_by_micro_break_attempts"].values()) == len(broad["episodes"])
+          assert sum(group["episode_count"] for group in report["candidate_confirmation_by_reclaim_count"].values()) == len(broad["episodes"])
+          assert {row["event_time_utc"] for row in report["selected_episode_cross_check"] if row["setup_id"] == "LONG_2026-12-16"} == {
+              "2026-12-16T16:44:59.999000Z",
+              "2026-12-16T18:29:59.999000Z",
+          }
+          for group in report["candidate_confirmation_by_micro_break_attempts"].values():
+              confirmed = group["confirmed_count"]
+              for buffer in ("1x", "2x", "3x"):
+                  metrics = group["post_entry_outcomes"][buffer]
+                  assert metrics["sample_count"] + metrics["missing_execution_count"] == confirmed
+          print("reversal_quality_diagnostics_artifact: PASS (full broad cohort + selected 6-episode cross-check)")
+          PY
+
+      - name: Upload reversal quality diagnostics report
+        uses: actions/upload-artifact@v4
+        with:
+          name: btcusdt-reversal-quality-diagnostics
+          path: BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS.json
+          if-no-files-found: error
+          retention-days: 30
