@@ -555,7 +555,7 @@ jobs:
           assert clustered["cluster_unit"] == "UTC event date derived from event_time_ms"
           assert clustered["bootstrap_replicates"] == 4000
           assert clustered["first_trigger_cohort"]["episode_count"] == expected_triggered
-          assert clustered["confirmed_entry_cohort"]["episode_count"] == confirmed_total
+          assert clustered["confirmed_entry_cohort"]["episode_count"] == sum(x["final_state"] == "CONFIRMED" for x in broad["episodes"])
           for cohort in (clustered["first_trigger_cohort"], clustered["confirmed_entry_cohort"]):
               assert sum(row["episode_count"] for row in cohort["by_side"].values()) == cohort["episode_count"]
               for metric in cohort["metrics"].values():
