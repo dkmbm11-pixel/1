@@ -16,6 +16,10 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
 from binance_market_database import DATABASE_ASSET_PREFIX, DATABASE_RELEASE_TAG_PREFIX
 from binance_market_database import DATABASE_SCHEMA_VERSION, MonthlyMarketDatabase
 
