@@ -15,6 +15,7 @@ def _episode(
     attempts: int,
     reclaims: int,
     outcomes: dict[float, str] | None = None,
+    early_outcomes: dict[float, str] | None = None,
 ) -> dict:
     tests = []
     for multiple in (1.0, 2.0, 3.0):
@@ -24,12 +25,28 @@ def _episode(
                 "median_prior_1m_range": 10.0,
                 "outcome": (outcomes or {}).get(multiple, "STOP_BEFORE_TP1"),
             })
+    early_tests = []
+    first_trigger_ms = event_ms + 60_000 if attempts > 0 else None
+    if first_trigger_ms is not None:
+        for multiple in (1.0, 2.0, 3.0):
+            early_tests.append({
+                "stop_buffer_multiple": multiple,
+                "signal_close_time_ms": first_trigger_ms,
+                "entry_time_ms": first_trigger_ms + 1,
+                "entry_price": 100.0,
+                "outcome": (early_outcomes or {}).get(
+                    multiple,
+                    (outcomes or {}).get(multiple, "STOP_BEFORE_TP1"),
+                ),
+            })
     return {
         "side": "LONG",
         "event_time_ms": event_ms,
         "final_state": state,
         "micro_break_attempts": attempts,
         "reclaim_count": reclaims,
+        "first_trigger_time_ms": first_trigger_ms,
+        "early_trigger_execution_tests": early_tests,
         "event_extreme": 94.0,
         "candidate_edge_1m": 100.0,
         "confirmation_close": 102.0 if state == "CONFIRMED" else None,
@@ -56,7 +73,11 @@ def run() -> None:
             2.0: "TP1_THEN_STOP_BEFORE_TP2",
             3.0: "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
         }),
-        _episode(4_000_000, "INVALIDATED", 3, 2),
+        _episode(4_000_000, "INVALIDATED", 3, 2, early_outcomes={
+            1.0: "TP2_REACHED_AFTER_TP1",
+            2.0: "TP2_REACHED_AFTER_TP1",
+            3.0: "TP2_REACHED_AFTER_TP1",
+        }),
         _episode(5_000_000, "CONFIRMED", 4, 3, {
             1.0: "TP2_REACHED_AFTER_TP1",
             2.0: "TP2_REACHED_AFTER_TP1",
@@ -69,6 +90,7 @@ def run() -> None:
         "data_cutoff_ms": cutoff,
         "data_cutoff_utc": "1970-01-01T02:46:40Z",
         "post_cutoff_market_candles_used": False,
+        "early_entry_benchmark_version": "1.0",
         "episodes": episodes,
     }
     selected = {
@@ -89,6 +111,20 @@ def run() -> None:
     assert report["data_integrity"]["episode_count"] == 5
     assert report["data_integrity"]["confirmed_episode_count"] == 3
     assert report["data_integrity"]["selected_episode_count"] == 1
+
+    timing = report["entry_timing_comparison"]
+    assert timing["status"] == "available"
+    assert timing["trigger_bearing_episode_count"] == 4
+    assert timing["early_simulated_episode_count"] == 4
+    assert timing["paired_confirmed_timing_comparison"]["matched_confirmed_episode_count"] == 3
+    assert timing["paired_confirmed_timing_comparison"]["first_trigger_to_confirmation_delay_minutes"]["median"] == 14
+    invalidated_early = timing["early_entry_outcomes_by_terminal_state"]["INVALIDATED"]
+    assert invalidated_early["episode_count"] == 1
+    assert invalidated_early["outcomes_by_stop_buffer"]["2x"]["tp2_reached_count"] == 1
+    paired_2x = timing["paired_confirmed_timing_comparison"]["by_stop_buffer"]["2x"]
+    assert paired_2x["tp2_pairing"]["both_success"] == 2
+    assert paired_2x["tp2_pairing"]["neither_success"] == 1
+    assert paired_2x["matched_episode_count"] == 3
 
     attempts = report["candidate_confirmation_by_micro_break_attempts"]
     assert attempts["0"]["episode_count"] == 1
@@ -116,6 +152,8 @@ def run() -> None:
     assert selected_rows[0]["setup_id"] == "LONG_TEST"
     assert selected_rows[0]["micro_break_attempts"] == 1
     assert selected_rows[0]["execution_outcomes"]["2x"] == "TP2_REACHED_AFTER_TP1"
+    assert selected_rows[0]["early_trigger_execution_outcomes"]["2x"] == "TP2_REACHED_AFTER_TP1"
+    assert selected_rows[0]["first_trigger_to_confirmation_minutes"] == 14
     assert selected_rows[0]["prior_4h_directional_edge"] == "edge"
     assert selected_rows[0]["prior_24h_directional_edge"] == "not_edge"
     assert selected_rows[0]["event_to_confirmation_minutes"] == 15
@@ -174,6 +212,23 @@ def run() -> None:
     delay_rows = joint["micro_break_attempts_x_confirmation_delay"]
     assert sum(x["episode_count"] for x in delay_rows) == 3
     assert all(x["confirmed_count"] == x["episode_count"] for x in delay_rows)
+
+    # An audit that claims Early benchmark availability must simulate every trigger-bearing episode.
+    broken_audit = dict(audit)
+    broken_audit["episodes"] = [dict(item) for item in episodes]
+    broken_audit["episodes"][1]["early_trigger_execution_tests"] = []
+    try:
+        build_reversal_quality_report(broken_audit)
+    except ValueError as exc:
+        assert "Early Entry benchmark missing" in str(exc)
+    else:
+        raise AssertionError("missing Early Entry simulation was accepted")
+
+    # Old confirmation-only reports remain readable but do not fabricate Early outcomes.
+    legacy_audit = dict(audit)
+    legacy_audit.pop("early_entry_benchmark_version")
+    legacy_report = build_reversal_quality_report(legacy_audit)
+    assert legacy_report["entry_timing_comparison"]["status"] == "awaiting_local_replay_refresh"
 
     # Future-dated events and selected references absent from Broad Audit must fail closed.
     future_audit = dict(audit)
