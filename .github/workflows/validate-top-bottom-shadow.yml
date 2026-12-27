@@ -359,9 +359,14 @@ jobs:
           assert non_direct["ordered_sequence_count"] == 14
           assert non_direct["ordered_full_sequence_within_minutes"]["60"] == 1
           execution = report["summary"]["all_watches"]["executable_milestone_execution"]
-          assert execution["available"] is False
-          assert "rerun RUN_PREBREAKOUT_WATCH_1M_AUDIT_LOCAL.bat" in execution["reason_unavailable"]
-          print("prebreakout_sequence_report_integrity: PASS (38 Watch IDs / ordered 27 / fast <=60m 8 / require fresh local source report for stage prices)")
+          if report["input_report"].get("milestone_execution_data_available"):
+              assert execution["available"] is True
+              for stage_name in ("first_1m_range_close", "three_consecutive_1m_closes", "first_15m_acceptance"):
+                  assert execution["stages"][stage_name]["data_available"] is True
+          else:
+              assert execution["available"] is False
+              assert "rerun RUN_PREBREAKOUT_WATCH_1M_AUDIT_LOCAL.bat" in execution["reason_unavailable"]
+          print("prebreakout_sequence_report_integrity: PASS (legacy and refreshed milestone execution reports supported)")
           PY
 
       - name: Validate uploaded broad execution audit JSON and CSV artifacts
