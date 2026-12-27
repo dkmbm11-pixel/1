@@ -511,6 +511,28 @@ jobs:
           for period in stability["periods"]:
               assert sum(row["episode_count"] for row in period["by_micro_break_attempts"].values()) == period["episode_count"]
               assert sum(row["episode_count"] for row in period["by_prior_24h_directional_edge"].values()) == period["episode_count"]
+          major = report["major_move_quality_interaction"]
+          confirmed_total = len([x for x in broad["episodes"] if x["final_state"] == "CONFIRMED"])
+          assert major["conditioned_on"] == "final_state_CONFIRMED_only"
+          assert major["coverage"]["confirmed_episode_count"] == confirmed_total
+          assert sum(row["confirmed_episode_count"] for row in major["overall"]) == confirmed_total
+          assert sum(
+              row["confirmed_episode_count"]
+              for rows in major["by_period"].values()
+              for row in rows
+          ) == confirmed_total
+          for period, rows in major["by_period"].items():
+              assert all(row["period"] == period for row in rows)
+          for row in major["overall"] + [
+              row for rows in major["by_period"].values() for row in rows
+          ]:
+              assert row["confirmed_episode_count"] > 0
+              for buffer in ("1x", "2x", "3x"):
+                  result = row["post_entry_outcomes_by_stop_buffer"][buffer]
+                  assert result["sample_count"] + result["missing_execution_count"] == row["confirmed_episode_count"]
+                  ci = result["tp2_reached_wilson_95"]
+                  if ci is not None:
+                      assert 0 <= ci["lower_95"] <= ci["upper_95"] <= 1
           for period in report["candidate_confirmation_by_micro_break_attempts"].values():
               ci = period["confirmation_rate_wilson_95"]
               if ci is not None:
