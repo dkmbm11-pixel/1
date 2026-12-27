@@ -159,7 +159,7 @@ def run() -> None:
     assert trigger_quality["context_captured_count"] == 4
     assert trigger_quality["complete_prior_15_bar_baseline_count"] == 4
     break_strength = trigger_quality["by_feature"]["edge_break_strength_prior_15x1m_median_ranges"]["groups"]
-    assert break_strength["le_0_25"]["triggered_episode_count"] == 2
+    assert break_strength.get("le_0_25", {}).get("triggered_episode_count") == 2, break_strength
     assert break_strength["le_0_25"]["confirmed_count"] == 2
     assert break_strength["0_25_to_0_5"]["confirmed_count"] == 1
     assert break_strength["0_5_to_1"]["invalidated_count"] == 1
