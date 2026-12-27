@@ -9931,7 +9931,7 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
                 ).fetchone()[0], 0)
                 self.assertEqual(conn.execute(
                     "SELECT COUNT(*) FROM source_watermarks WHERE dataset='ohlcv' "
-                    "AND source='BINANCE_USDM_PUBLIC_KLINES'"
+                    "AND source='BINANCE_API'"
                 ).fetchone()[0], 1)
                 self.assertEqual(conn.execute(
                     "SELECT COUNT(*) FROM collection_gaps"
