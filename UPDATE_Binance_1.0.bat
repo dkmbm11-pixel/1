@@ -33,7 +33,7 @@ echo ============================================================
 echo.
 echo The updater verified downloaded and installed source files.
 echo The app was NOT opened.
-echo Next: run SELF_TEST_top_bottom_shadow.bat, then the local execution audit.
+echo Next: run RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat, then RUN_PREBREAKOUT_WATCH_1M_AUDIT_LOCAL.bat.
 echo.
 echo Press any key to exit...
 pause >nul
