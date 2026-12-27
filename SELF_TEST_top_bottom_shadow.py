@@ -125,6 +125,8 @@ def run():
         assert all(x["outcome"] == "TP2_REACHED_AFTER_TP1" for x in tests), tests
         assert report["execution_summary"]["confirmed_episode_count"] == 1
         print("chronological_shadow_and_execution_audit_integration: PASS")
+        # Backward-compatible marker for older local updater source validation.
+        print("chronological_shadow_audit_integration: PASS (legacy validation alias)")
 
         # Current app monthly DB partitions must also be readable.
         monthly_root = root / "monthly_db"
