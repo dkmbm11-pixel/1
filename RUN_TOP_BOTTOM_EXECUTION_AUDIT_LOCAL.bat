@@ -14,7 +14,8 @@ echo.
 set "REPLAY=binance_replay_reports\BTCUSDT_LATEST_REPLAY.csv"
 set "DBROOT=market_database_local"
 set "START=2026-11-25T00:00:00Z"
-set "END=2026-12-16T18:45:00Z"
+set "END=2026-12-25T23:45:00Z"
+set "DATA_CUTOFF=2026-12-25T23:59:59.999Z"
 set "OUTPUT=local_replay_reports\TOP_BOTTOM_EXECUTION_AUDIT.json"
 set "TRADES=local_replay_reports\TOP_BOTTOM_EXECUTION_TRADES.csv"
 
@@ -43,8 +44,9 @@ echo 1M DB:  %DBROOT%
 echo.
 set /p "START_INPUT=Start UTC [2026-11-25T00:00:00Z]: "
 if defined START_INPUT set "START=%START_INPUT%"
-set /p "END_INPUT=End UTC [2026-12-16T18:45:00Z]: "
+set /p "END_INPUT=Last event UTC [2026-12-25T23:45:00Z]: "
 if defined END_INPUT set "END=%END_INPUT%"
+echo Market-data cutoff: %DATA_CUTOFF% (inclusive; no Dec 26 candles)
 
 if not exist "local_replay_reports" mkdir "local_replay_reports"
 
@@ -55,7 +57,7 @@ if errorlevel 1 goto no_python
 
 echo.
 echo Running execution benchmark with Python...
-python "audit_top_bottom_shadow.py" --replay-csv "%REPLAY%" --archive-db "%DBROOT%" --start "%START%" --end "%END%" --horizon-hours 6 --stop-buffer-multipliers 1,2,3 --output "%OUTPUT%" --trades-csv "%TRADES%"
+python "audit_top_bottom_shadow.py" --replay-csv "%REPLAY%" --archive-db "%DBROOT%" --start "%START%" --end "%END%" --data-cutoff "%DATA_CUTOFF%" --horizon-hours 6 --stop-buffer-multipliers 1,2,3 --output "%OUTPUT%" --trades-csv "%TRADES%"
 set "AUDIT_EXIT=%ERRORLEVEL%"
 goto finish
 
