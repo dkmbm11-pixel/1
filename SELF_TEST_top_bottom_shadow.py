@@ -7,7 +7,8 @@ import tempfile
 from pathlib import Path
 
 from audit_top_bottom_shadow import (run_audit, range_location_context,
-                                     load_1m_archive, simulate_confirmed_trade)
+                                     load_1m_archive, simulate_confirmed_trade,
+                                     build_first_trigger_context)
 from top_bottom_detector_shadow import run_self_test
 from summarize_selected_sweep_reclaim import build_selected_cohort_report, write_trades_csv
 
@@ -133,7 +134,47 @@ def test_selected_setup_cohort_filter():
     print("selected_setup_multi_episode_retention: PASS")
     print("selected_setup_trade_export: PASS")
 
+def test_first_trigger_context_no_lookahead():
+    baseline = {}
+    for index in range(15):
+        open_ms = index * 60_000
+        close_ms = open_ms + 59_999
+        baseline[close_ms] = {
+            "open_time_ms": open_ms, "close_time_ms": close_ms,
+            "open": 100.0, "high": 102.0, "low": 100.0, "close": 101.0,
+        }
+    trigger_ms = 15 * 60_000 + 59_999
+    trigger_bar = {
+        "open_time_ms": 15 * 60_000, "close_time_ms": trigger_ms,
+        "open": 100.0, "high": 102.0, "low": 99.0, "close": 99.5,
+    }
+    before = build_first_trigger_context(
+        "SHORT", 15 * 60_000 - 1, 110.0, 100.0, trigger_bar, baseline
+    )
+    assert before["prior_15_closed_1m_bar_count"] == 15, before
+    assert before["prior_15_closed_1m_contiguous"] is True, before
+    assert before["prior_15_closed_1m_median_range"] == 2.0, before
+    assert before["edge_break_strength_in_prior_15x1m_median_ranges"] == 0.25, before
+    assert before["trigger_range_in_prior_15x1m_median_ranges"] == 1.5, before
+    assert before["directional_body_fraction_of_trigger_range"] == 0.166667, before
+    assert before["favourable_close_location"] == 0.833333, before
+    assert before["distance_from_sweep_extreme_in_prior_15x1m_median_ranges"] == 5.25, before
+
+    future_bar = {
+        "open_time_ms": trigger_ms + 1, "close_time_ms": trigger_ms + 60_000,
+        "open": 99.5, "high": 1_000.0, "low": 1.0, "close": 500.0,
+    }
+    with_future = dict(baseline)
+    with_future[future_bar["close_time_ms"]] = future_bar
+    after = build_first_trigger_context(
+        "SHORT", 15 * 60_000 - 1, 110.0, 100.0, trigger_bar, with_future
+    )
+    assert before == after, (before, after)
+    print("first_trigger_context_uses_only_closed_signal_and_prior_15_bars: PASS")
+
+
 def run():
+    test_first_trigger_context_no_lookahead()
     test_selected_setup_cohort_filter()
     detector_tests = run_self_test()
     assert detector_tests.get('rearm_after_reclaimed_micro_break') == 'PASS', detector_tests
@@ -248,6 +289,21 @@ def run():
         assert report["episodes"][0]["final_state"] == "CONFIRMED", report["episodes"][0]
         assert report["episodes"][0]["first_trigger_time_ms"] == 959_999, report["episodes"][0]
         assert report["episodes"][0]["trigger_time_ms"] == 959_999, report["episodes"][0]
+        trigger_context = report["episodes"][0]["first_trigger_context"]
+        assert trigger_context["signal_close_time_ms"] == 959_999, trigger_context
+        assert trigger_context["entry_not_before_time_ms"] == 960_000, trigger_context
+        assert trigger_context["trigger_candle"] == {
+            "open": 100.0, "high": 100.5, "low": 97.0, "close": 98.0, "range": 3.5
+        }, trigger_context
+        assert trigger_context["favourable_edge_break_distance"] == 1.0, trigger_context
+        assert trigger_context["directional_body_fraction_of_trigger_range"] == 0.571429, trigger_context
+        assert trigger_context["favourable_close_location"] == 0.714286, trigger_context
+        assert trigger_context["prior_15_closed_1m_bar_count"] == 1, trigger_context
+        assert trigger_context["prior_15_closed_1m_contiguous"] is False, trigger_context
+        assert trigger_context["prior_15_closed_1m_median_range"] is None, trigger_context
+        assert trigger_context["edge_break_strength_in_prior_15x1m_median_ranges"] is None, trigger_context
+        assert trigger_context["no_future_data_used"] is True, trigger_context
+        assert report["first_trigger_context_version"] == "1.0"
         assert report["episodes"][0]["confirmation_time_ms"] == 1_799_999, report["episodes"][0]
         assert report["location_diagnostics"]["episodes_with_context"] == 0, report["location_diagnostics"]
         tests = report["episodes"][0]["execution_tests"]

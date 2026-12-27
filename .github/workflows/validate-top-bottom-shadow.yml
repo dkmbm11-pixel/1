@@ -97,8 +97,12 @@ jobs:
           assert "first_trigger_time_ms" in audit_script
           assert "early_trigger_execution_tests" in audit_script
           assert "early_entry_benchmark_version" in audit_script
+          assert "first_trigger_context_version" in audit_script
+          assert "def build_first_trigger_context" in audit_script
+          assert "first_trigger_context" in audit_script
           assert "entry_signal_label" in audit_script
           assert "first_trigger_timestamp_export" in Path("SELF_TEST_top_bottom_shadow.py").read_text(encoding="utf-8")
+          assert "first_trigger_context_uses_only_closed_signal_and_prior_15_bars" in Path("SELF_TEST_top_bottom_shadow.py").read_text(encoding="utf-8")
           assert "BTCUSDT_SELECTED_SETUP_AUDIT.json" in Path("RUN_SELECTED_SWEEP_RECLAIM_AUDIT_LOCAL.bat").read_text(encoding="utf-8")
           selected_builder = Path("summarize_selected_sweep_reclaim.py").read_text(encoding="utf-8")
           assert "first_trigger_time_ms" in selected_builder
@@ -466,7 +470,7 @@ jobs:
 
           broad = json.loads(Path("TOP_BOTTOM_EXECUTION_AUDIT.json").read_text(encoding="utf-8-sig"))
           report = json.loads(Path("BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS.json").read_text(encoding="utf-8-sig"))
-          assert report["schema_version"] == "1.4"
+          assert report["schema_version"] == "1.5"
           integrity = report["data_integrity"]
           assert integrity["episode_count"] == len(broad["episodes"])
           assert integrity["confirmed_episode_count"] == broad["final_states"]["CONFIRMED"]
@@ -535,6 +539,17 @@ jobs:
                   assert timing["paired_confirmed_timing_comparison"]["by_stop_buffer"][buffer]["matched_episode_count"] == broad["final_states"]["CONFIRMED"]
           else:
               assert timing["status"] == "awaiting_local_replay_refresh"
+          trigger_quality = report["first_trigger_quality_diagnostics"]
+          if broad.get("first_trigger_context_version") == "1.0":
+              expected_triggered = sum(x.get("first_trigger_time_ms") is not None for x in broad["episodes"])
+              assert trigger_quality["status"] == "available"
+              assert trigger_quality["triggered_episode_count"] == expected_triggered
+              assert trigger_quality["context_captured_count"] == expected_triggered
+              for dimension in trigger_quality["by_feature"].values():
+                  assert dimension["group_episode_total"] == expected_triggered
+              assert sum(row["triggered_episode_count"] for row in trigger_quality["by_side_and_edge_break_strength"]) == expected_triggered
+          else:
+              assert trigger_quality["status"] == "awaiting_local_replay_refresh"
           major = report["major_move_quality_interaction"]
           confirmed_total = len([x for x in broad["episodes"] if x["final_state"] == "CONFIRMED"])
           assert major["conditioned_on"] == "final_state_CONFIRMED_only"

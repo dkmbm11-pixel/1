@@ -39,6 +39,31 @@ def _episode(
                     (outcomes or {}).get(multiple, "STOP_BEFORE_TP1"),
                 ),
             })
+    first_trigger_context = None
+    if first_trigger_ms is not None:
+        strength = 0.75 if attempts == 3 else 0.4 if attempts == 2 else 0.15
+        first_trigger_context = {
+            "signal_close_time_ms": first_trigger_ms,
+            "entry_not_before_time_ms": first_trigger_ms + 1,
+            "trigger_candle": {"open": 100.0, "high": 103.0, "low": 99.0, "close": 102.0, "range": 4.0},
+            "original_candidate_edge": 100.0,
+            "event_extreme": 94.0,
+            "event_to_first_trigger_minutes": 1.0,
+            "favourable_edge_break_distance": 2.0,
+            "favourable_distance_from_sweep_extreme": 8.0,
+            "directional_body_fraction_of_trigger_range": 0.5,
+            "favourable_close_location": 0.75,
+            "prior_15_closed_1m_bar_count": 15,
+            "prior_15_closed_1m_contiguous": True,
+            "prior_15_closed_1m_first_close_time_ms": first_trigger_ms - 15 * 60_000,
+            "prior_15_closed_1m_last_close_time_ms": first_trigger_ms - 60_000,
+            "prior_15_closed_1m_median_range": 10.0,
+            "edge_break_strength_in_prior_15x1m_median_ranges": strength,
+            "trigger_range_in_prior_15x1m_median_ranges": 0.4,
+            "distance_from_sweep_extreme_in_prior_15x1m_median_ranges": 1.5,
+            "feature_availability": "complete_15_bar_baseline",
+            "no_future_data_used": True,
+        }
     return {
         "side": "LONG",
         "event_time_ms": event_ms,
@@ -46,6 +71,7 @@ def _episode(
         "micro_break_attempts": attempts,
         "reclaim_count": reclaims,
         "first_trigger_time_ms": first_trigger_ms,
+        "first_trigger_context": first_trigger_context,
         "early_trigger_execution_tests": early_tests,
         "event_extreme": 94.0,
         "candidate_edge_1m": 100.0,
@@ -91,6 +117,7 @@ def run() -> None:
         "data_cutoff_utc": "1970-01-01T02:46:40Z",
         "post_cutoff_market_candles_used": False,
         "early_entry_benchmark_version": "1.0",
+        "first_trigger_context_version": "1.0",
         "episodes": episodes,
     }
     selected = {
@@ -126,6 +153,19 @@ def run() -> None:
     assert paired_2x["tp2_pairing"]["neither_success"] == 1
     assert paired_2x["matched_episode_count"] == 3
 
+    trigger_quality = report["first_trigger_quality_diagnostics"]
+    assert trigger_quality["status"] == "available"
+    assert trigger_quality["triggered_episode_count"] == 4
+    assert trigger_quality["context_captured_count"] == 4
+    assert trigger_quality["complete_prior_15_bar_baseline_count"] == 4
+    break_strength = trigger_quality["by_feature"]["edge_break_strength_prior_15x1m_median_ranges"]["groups"]
+    assert break_strength.get("le_0_25", {}).get("triggered_episode_count") == 2, break_strength
+    assert break_strength["le_0_25"]["confirmed_count"] == 2
+    assert break_strength["0_25_to_0_5"]["confirmed_count"] == 1
+    assert break_strength["0_5_to_1"]["invalidated_count"] == 1
+    assert break_strength["0_5_to_1"]["early_entry_outcomes_by_stop_buffer"]["2x"]["tp2_reached_count"] == 1
+    assert sum(x["triggered_episode_count"] for x in trigger_quality["by_side_and_edge_break_strength"]) == 4
+
     attempts = report["candidate_confirmation_by_micro_break_attempts"]
     assert attempts["0"]["episode_count"] == 1
     assert attempts["0"]["confirmed_count"] == 0
@@ -153,6 +193,7 @@ def run() -> None:
     assert selected_rows[0]["micro_break_attempts"] == 1
     assert selected_rows[0]["execution_outcomes"]["2x"] == "TP2_REACHED_AFTER_TP1"
     assert selected_rows[0]["early_trigger_execution_outcomes"]["2x"] == "TP2_REACHED_AFTER_TP1"
+    assert selected_rows[0]["first_trigger_context"]["signal_close_time_ms"] == 2_060_000
     assert selected_rows[0]["first_trigger_to_confirmation_minutes"] == 14
     assert selected_rows[0]["prior_4h_directional_edge"] == "edge"
     assert selected_rows[0]["prior_24h_directional_edge"] == "not_edge"
@@ -229,6 +270,39 @@ def run() -> None:
     legacy_audit.pop("early_entry_benchmark_version")
     legacy_report = build_reversal_quality_report(legacy_audit)
     assert legacy_report["entry_timing_comparison"]["status"] == "awaiting_local_replay_refresh"
+
+    # A declared context version must fail closed when a triggered episode lacks its snapshot.
+    missing_context_audit = dict(audit)
+    missing_context_audit["episodes"] = [dict(item) for item in episodes]
+    missing_context_audit["episodes"][1]["first_trigger_context"] = None
+    try:
+        build_reversal_quality_report(missing_context_audit)
+    except ValueError as exc:
+        assert "Missing first-trigger context" in str(exc)
+    else:
+        raise AssertionError("missing first-trigger context was accepted")
+
+    # Prior baseline may not include the trigger bar or any later candle.
+    future_baseline_audit = dict(audit)
+    future_baseline_audit["episodes"] = [dict(item) for item in episodes]
+    future_baseline_audit["episodes"][1]["first_trigger_context"] = dict(
+        episodes[1]["first_trigger_context"]
+    )
+    future_baseline_audit["episodes"][1]["first_trigger_context"]["prior_15_closed_1m_last_close_time_ms"] = (
+        episodes[1]["first_trigger_time_ms"]
+    )
+    try:
+        build_reversal_quality_report(future_baseline_audit)
+    except ValueError as exc:
+        assert "reaches the trigger candle" in str(exc)
+    else:
+        raise AssertionError("future/trigger candle was accepted in the prior baseline")
+
+    # Older Early audits remain useful but do not fabricate missing candle context.
+    legacy_context_audit = dict(audit)
+    legacy_context_audit.pop("first_trigger_context_version")
+    legacy_context_report = build_reversal_quality_report(legacy_context_audit)
+    assert legacy_context_report["first_trigger_quality_diagnostics"]["status"] == "awaiting_local_replay_refresh"
 
     # Future-dated events and selected references absent from Broad Audit must fail closed.
     future_audit = dict(audit)

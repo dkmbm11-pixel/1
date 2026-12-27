@@ -662,6 +662,217 @@ def _chronological_stability(episodes: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _trigger_quality_bucket(value: Any, feature: str) -> str:
+    if value is None:
+        return "missing"
+    number = float(value)
+    if feature == "edge_break_strength":
+        if number <= 0.25:
+            return "le_0_25"
+        if number <= 0.5:
+            return "0_25_to_0_5"
+        if number <= 1.0:
+            return "0_5_to_1"
+        return "over_1"
+    if feature == "trigger_range":
+        if number <= 1.0:
+            return "le_1"
+        if number <= 2.0:
+            return "1_to_2"
+        return "over_2"
+    if feature == "directional_body":
+        if number < 0:
+            return "negative"
+        if number <= 0.25:
+            return "0_to_0_25"
+        if number <= 0.6:
+            return "0_25_to_0_6"
+        return "over_0_6"
+    if feature == "favourable_close_location":
+        if number < 0.4:
+            return "under_0_4"
+        if number <= 0.7:
+            return "0_4_to_0_7"
+        return "over_0_7"
+    if feature == "event_to_trigger":
+        if number <= 1.0:
+            return "le_1m"
+        if number <= 5.0:
+            return "1_to_5m"
+        if number <= 15.0:
+            return "5_to_15m"
+        return "over_15m"
+    if feature == "distance_from_sweep":
+        if number <= 1.0:
+            return "le_1"
+        if number <= 2.0:
+            return "1_to_2"
+        if number <= 4.0:
+            return "2_to_4"
+        return "over_4"
+    return "missing"
+
+
+def _first_trigger_group_metrics(group: list[dict[str, Any]]) -> dict[str, Any]:
+    states = Counter(
+        str(item.get("final_state") or "MISSING").upper()
+        for item in group
+    )
+    confirmed = states.get("CONFIRMED", 0)
+    invalidated = states.get("INVALIDATED", 0)
+    return {
+        "triggered_episode_count": len(group),
+        "confirmed_count": confirmed,
+        "invalidated_count": invalidated,
+        "other_final_state_counts": {
+            state: count for state, count in sorted(states.items())
+            if state not in {"CONFIRMED", "INVALIDATED"}
+        },
+        "confirmation_rate": _rate(confirmed, len(group)),
+        "confirmation_rate_wilson_95": _wilson_interval(confirmed, len(group)),
+        "early_entry_outcomes_by_stop_buffer": _execution_by_buffer(
+            group, "early_trigger_execution_tests"
+        ),
+    }
+
+
+def _first_trigger_quality_diagnostics(
+    episodes: list[dict[str, Any]],
+    context_version: str | None,
+    data_cutoff_ms: int,
+) -> dict[str, Any]:
+    triggered = [
+        item for item in episodes if item.get("first_trigger_time_ms") is not None
+    ]
+    if context_version != "1.0":
+        return {
+            "status": "awaiting_local_replay_refresh",
+            "context_version": None,
+            "triggered_episode_count": len(triggered),
+            "context_captured_count": sum(
+                item.get("first_trigger_context") is not None for item in triggered
+            ),
+            "message": "The uploaded Broad Audit contains Early Entry simulations but predates first-trigger candle context. Update the local app and rerun RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat.",
+            "method": "No first-trigger candle features are inferred from later transitions or final-state counters.",
+        }
+
+    for episode in triggered:
+        context = episode.get("first_trigger_context")
+        key = (episode.get("side"), episode.get("event_time_ms"))
+        if not isinstance(context, dict):
+            raise ValueError(f"Missing first-trigger context for triggered episode: {key}")
+        trigger_ms = int(episode["first_trigger_time_ms"])
+        if int(context.get("signal_close_time_ms", -1)) != trigger_ms:
+            raise ValueError(f"First-trigger context timestamp mismatch: {key}")
+        if int(context.get("entry_not_before_time_ms", -1)) != trigger_ms + 1:
+            raise ValueError(f"First-trigger context Entry boundary mismatch: {key}")
+        if context.get("no_future_data_used") is not True:
+            raise ValueError(f"First-trigger context missing no-future-data assertion: {key}")
+        prior_last = context.get("prior_15_closed_1m_last_close_time_ms")
+        if prior_last is not None and int(prior_last) >= trigger_ms:
+            raise ValueError(f"Prior 1M baseline reaches the trigger candle or later: {key}")
+        if trigger_ms > data_cutoff_ms:
+            raise ValueError(f"First trigger is after the hard data cutoff: {key}")
+        if int(context.get("prior_15_closed_1m_bar_count", 0)) > 15:
+            raise ValueError(f"First-trigger baseline contains more than 15 bars: {key}")
+        if context.get("prior_15_closed_1m_contiguous") is True:
+            if int(context.get("prior_15_closed_1m_bar_count", 0)) != 15:
+                raise ValueError(f"Contiguous prior baseline does not contain 15 bars: {key}")
+            if context.get("prior_15_closed_1m_median_range") is None:
+                raise ValueError(f"Contiguous prior baseline is missing its median range: {key}")
+
+    dimensions = {
+        "edge_break_strength_prior_15x1m_median_ranges": (
+            "edge_break_strength",
+            "edge_break_strength_in_prior_15x1m_median_ranges",
+        ),
+        "trigger_range_prior_15x1m_median_ranges": (
+            "trigger_range",
+            "trigger_range_in_prior_15x1m_median_ranges",
+        ),
+        "directional_body_fraction": (
+            "directional_body",
+            "directional_body_fraction_of_trigger_range",
+        ),
+        "favourable_close_location": (
+            "favourable_close_location",
+            "favourable_close_location",
+        ),
+        "event_to_first_trigger_minutes": (
+            "event_to_trigger",
+            "event_to_first_trigger_minutes",
+        ),
+        "distance_from_sweep_extreme_prior_15x1m_median_ranges": (
+            "distance_from_sweep",
+            "distance_from_sweep_extreme_in_prior_15x1m_median_ranges",
+        ),
+    }
+    output_dimensions = {}
+    for name, (feature, context_key) in dimensions.items():
+        groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for episode in triggered:
+            context = episode["first_trigger_context"]
+            groups[_trigger_quality_bucket(context.get(context_key), feature)].append(episode)
+        output_dimensions[name] = {
+            "feature_source": context_key,
+            "groups": {
+                bucket: _first_trigger_group_metrics(group)
+                for bucket, group in sorted(groups.items())
+            },
+            "group_episode_total": sum(len(group) for group in groups.values()),
+        }
+
+    joint_groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for episode in triggered:
+        context = episode["first_trigger_context"]
+        side = str(episode.get("side") or "MISSING").upper()
+        strength = _trigger_quality_bucket(
+            context.get("edge_break_strength_in_prior_15x1m_median_ranges"),
+            "edge_break_strength",
+        )
+        joint_groups[(side, strength)].append(episode)
+    by_side_and_break_strength = [
+        {
+            "side": side,
+            "edge_break_strength_bucket": strength,
+            **_first_trigger_group_metrics(group),
+        }
+        for (side, strength), group in sorted(joint_groups.items())
+    ]
+
+    periods: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for episode in triggered:
+        periods[_fixed_calendar_period(episode)].append(episode)
+
+    return {
+        "status": "available",
+        "context_version": context_version,
+        "triggered_episode_count": len(triggered),
+        "context_captured_count": len(triggered),
+        "complete_prior_15_bar_baseline_count": sum(
+            item["first_trigger_context"].get("feature_availability") == "complete_15_bar_baseline"
+            for item in triggered
+        ),
+        "incomplete_prior_15_bar_baseline_count": sum(
+            item["first_trigger_context"].get("feature_availability") != "complete_15_bar_baseline"
+            for item in triggered
+        ),
+        "feature_policy": "All context is frozen at the first closed 1M micro-break; prior-range normalization uses only the 15 contiguous closed 1M bars immediately before that candle. The Entry begins at the next 1M open.",
+        "by_feature": output_dimensions,
+        "by_side_and_edge_break_strength": by_side_and_break_strength,
+        "by_chronological_period": {
+            period: _first_trigger_group_metrics(group)
+            for period, group in sorted(periods.items())
+        },
+        "interpretation_limits": [
+            "Confirmed/Invalidated states are future labels, not Early Entry inputs.",
+            "Reclaim counts, later micro-break attempts, 15M confirmation details and final reasons are not used as first-trigger features.",
+            "The report is descriptive, feature buckets are not learned thresholds, and no live filter or detector setting is changed.",
+            "Small cells and episodes from the same broader market campaign are not independent validation samples.",
+        ],
+    }
+
+
 def _selected_episode_rows(
     selected_report: dict[str, Any] | None,
     broad_by_key: dict[tuple[str, int], dict[str, Any]],
@@ -710,6 +921,7 @@ def _selected_episode_rows(
                 "prior_4h_range_position_from_directional_edge": _directional_range_position_fraction(broad, "4h"),
                 "prior_24h_range_position_from_directional_edge": _directional_range_position_fraction(broad, "24h"),
                 "confirmation_overshoot_vs_original_1m_edge_range_units": _initial_edge_overshoot_range_units(broad),
+                "first_trigger_context": broad.get("first_trigger_context"),
                 "early_trigger_execution_outcomes": {
                     f"{multiple:g}x": next(
                         (
@@ -779,6 +991,10 @@ def build_reversal_quality_report(
 
     benchmark_version = audit.get("early_entry_benchmark_version")
     entry_timing_comparison = _entry_timing_comparison(episodes, benchmark_version)
+    first_trigger_context_version = audit.get("first_trigger_context_version")
+    first_trigger_quality = _first_trigger_quality_diagnostics(
+        episodes, first_trigger_context_version, cutoff_ms
+    )
     if benchmark_version == "1.0":
         expected_triggered = sum(item.get("first_trigger_time_ms") is not None for item in episodes)
         if entry_timing_comparison["early_simulated_episode_count"] != expected_triggered:
@@ -892,7 +1108,7 @@ def build_reversal_quality_report(
     )
 
     return {
-        "schema_version": "1.4",
+        "schema_version": "1.5",
         "report_type": "BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS",
         "method": "descriptive_grouping_of_existing_replay_audit_only",
         "data_integrity": {
@@ -905,6 +1121,8 @@ def build_reversal_quality_report(
             "final_state_counts": dict(sorted(state_counts.items())),
             "confirmed_episode_count": len(confirmed),
             "early_entry_benchmark_version": benchmark_version,
+            "first_trigger_context_version": first_trigger_context_version,
+            "first_trigger_context_captured_count": first_trigger_quality["context_captured_count"],
             "trigger_bearing_episode_count": entry_timing_comparison["trigger_bearing_episode_count"],
             "selected_episode_count": len(selected_rows),
             "selected_setup_count": (
@@ -955,6 +1173,7 @@ def build_reversal_quality_report(
         "confirmed_initial_edge_overshoot_by_side": initial_edge_overshoot_diagnostics,
         "major_move_quality_interaction": _major_move_quality_interaction(confirmed),
         "entry_timing_comparison": entry_timing_comparison,
+        "first_trigger_quality_diagnostics": first_trigger_quality,
         "chronological_stability": chronological_stability,
         "selected_episode_cross_check": selected_rows,
         "interpretation_limits": [
@@ -969,6 +1188,8 @@ def build_reversal_quality_report(
             "The Dec 11 chronological split checks descriptive stability only and is not a statistically powered out-of-sample test.",
             "Early-versus-15M-confirmation entry results use separate forward horizons and recalculated risk/target levels under the same formula; they do not compare identical absolute Stop/TP prices.",
             "If entry_timing_comparison.status is awaiting_local_replay_refresh, no Early Entry outcomes have been generated from the old confirmation-only audit.",
+            "First-trigger quality groups use only the first closed 1M trigger candle and the 15 preceding closed 1M candles; later reclaim/attempt/confirmation details are excluded from feature inputs.",
+            "If first_trigger_quality_diagnostics.status is awaiting_local_replay_refresh, no candle-shape or normalized first-trigger statistics are inferred from the older audit.",
         ],
     }
 
