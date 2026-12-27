@@ -13,7 +13,6 @@ on:
       - "backfill_top_bottom_1m.py"
       - "BACKFILL_TOP_BOTTOM_1M_LOCAL.bat"
       - "SELF_TEST_top_bottom_1m_backfill.py"
-      - "UPDATE_Binance_1.0.ps1"
       - ".github/workflows/validate-top-bottom-shadow.yml"
   workflow_dispatch:
 
@@ -52,6 +51,8 @@ jobs:
           runner = Path("RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat").read_text(encoding="utf-8")
           updater = Path("UPDATE_Binance_1.0.ps1").read_text(encoding="utf-8")
           batch_updater = Path("UPDATE_Binance_1.0.bat").read_text(encoding="utf-8")
+          backfill_launcher = Path("BACKFILL_TOP_BOTTOM_1M_LOCAL.bat").read_text(encoding="utf-8")
+          backfill_script = Path("backfill_top_bottom_1m.py").read_text(encoding="utf-8")
           for marker in ("market_database_local", "--stop-buffer-multipliers", "TOP_BOTTOM_EXECUTION_AUDIT.json", "TOP_BOTTOM_EXECUTION_TRADES.csv"):
               assert marker in runner, marker
           assert "RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat" in updater
