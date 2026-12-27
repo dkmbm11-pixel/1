@@ -470,7 +470,7 @@ jobs:
 
           broad = json.loads(Path("TOP_BOTTOM_EXECUTION_AUDIT.json").read_text(encoding="utf-8-sig"))
           report = json.loads(Path("BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS.json").read_text(encoding="utf-8-sig"))
-          assert report["schema_version"] == "1.5"
+          assert report["schema_version"] == "1.6"
           integrity = report["data_integrity"]
           assert integrity["episode_count"] == len(broad["episodes"])
           assert integrity["confirmed_episode_count"] == broad["final_states"]["CONFIRMED"]
@@ -550,6 +550,22 @@ jobs:
               assert sum(row["triggered_episode_count"] for row in trigger_quality["by_side_and_edge_break_strength"]) == expected_triggered
           else:
               assert trigger_quality["status"] == "awaiting_local_replay_refresh"
+          clustered = report["event_day_clustered_uncertainty"]
+          assert clustered["status"] == "available"
+          assert clustered["cluster_unit"] == "UTC event date derived from event_time_ms"
+          assert clustered["bootstrap_replicates"] == 4000
+          assert clustered["first_trigger_cohort"]["episode_count"] == expected_triggered
+          assert clustered["confirmed_entry_cohort"]["episode_count"] == sum(x["final_state"] == "CONFIRMED" for x in broad["episodes"])
+          for cohort in (clustered["first_trigger_cohort"], clustered["confirmed_entry_cohort"]):
+              assert sum(row["episode_count"] for row in cohort["by_side"].values()) == cohort["episode_count"]
+              for metric in cohort["metrics"].values():
+                  assert metric["episode_count"] + metric["excluded_episode_count"] == cohort["episode_count"]
+                  if metric["event_day_cluster_count"] >= 2:
+                      ci = metric["cluster_bootstrap_95"]
+                      assert ci is not None
+                      assert 0 <= ci["lower_95"] <= ci["upper_95"] <= 1
+                  else:
+                      assert metric["cluster_bootstrap_95"] is None
           major = report["major_move_quality_interaction"]
           confirmed_total = len([x for x in broad["episodes"] if x["final_state"] == "CONFIRMED"])
           assert major["conditioned_on"] == "final_state_CONFIRMED_only"

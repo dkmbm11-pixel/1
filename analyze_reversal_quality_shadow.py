@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import random
 from datetime import datetime, timezone
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -873,6 +874,206 @@ def _first_trigger_quality_diagnostics(
     }
 
 
+
+CLUSTER_BOOTSTRAP_REPLICATES = 4000
+CLUSTER_BOOTSTRAP_SEED = 20261227
+
+
+def _utc_event_day(event_time_ms: int) -> str:
+    return datetime.fromtimestamp(
+        int(event_time_ms) / 1000, timezone.utc
+    ).date().isoformat()
+
+
+def _daily_cluster_bootstrap_rate(
+    observations: list[tuple[int, bool]],
+) -> dict[str, Any]:
+    """Episode-weighted rate with UTC event dates resampled as intact clusters."""
+    clusters: dict[str, list[bool]] = defaultdict(list)
+    for event_time_ms, success in observations:
+        clusters[_utc_event_day(event_time_ms)].append(bool(success))
+
+    day_values = [clusters[day] for day in sorted(clusters)]
+    day_count = len(day_values)
+    episode_count = sum(len(day) for day in day_values)
+    success_count = sum(sum(day) for day in day_values)
+    cluster_sizes = [len(day) for day in day_values]
+    ci = None
+    status = "no_observations" if episode_count == 0 else "insufficient_event_day_clusters"
+
+    if day_count >= 2:
+        rng = random.Random(CLUSTER_BOOTSTRAP_SEED)
+        bootstrap_rates: list[float] = []
+        for _ in range(CLUSTER_BOOTSTRAP_REPLICATES):
+            sampled_successes = 0
+            sampled_episodes = 0
+            for _ in range(day_count):
+                sampled_day = day_values[rng.randrange(day_count)]
+                sampled_episodes += len(sampled_day)
+                sampled_successes += sum(sampled_day)
+            if sampled_episodes:
+                bootstrap_rates.append(sampled_successes / sampled_episodes)
+
+        bootstrap_rates.sort()
+
+        def percentile(probability: float) -> float:
+            position = (len(bootstrap_rates) - 1) * probability
+            lower_index = int(math.floor(position))
+            upper_index = int(math.ceil(position))
+            weight = position - lower_index
+            return (
+                bootstrap_rates[lower_index] * (1.0 - weight)
+                + bootstrap_rates[upper_index] * weight
+            )
+
+        if bootstrap_rates:
+            ci = {
+                "lower_95": round(max(0.0, percentile(0.025)), 6),
+                "upper_95": round(min(1.0, percentile(0.975)), 6),
+            }
+            status = "available"
+
+    return {
+        "status": status,
+        "episode_count": episode_count,
+        "success_count": success_count,
+        "rate": _rate(success_count, episode_count),
+        "event_day_cluster_count": day_count,
+        "days_with_multiple_episodes": sum(size > 1 for size in cluster_sizes),
+        "max_episodes_per_day": max(cluster_sizes, default=0),
+        "median_episodes_per_day": _median([float(size) for size in cluster_sizes]),
+        "ci_method": "95% percentile cluster bootstrap; sample UTC event dates with replacement and retain every eligible episode from each sampled date",
+        "cluster_bootstrap_95": ci,
+        "bootstrap_replicates": CLUSTER_BOOTSTRAP_REPLICATES if day_count >= 2 else 0,
+        "bootstrap_seed": CLUSTER_BOOTSTRAP_SEED,
+    }
+
+
+def _clustered_metric_for_episodes(
+    episodes: list[dict[str, Any]],
+    value_getter: Any,
+) -> dict[str, Any]:
+    observations: list[tuple[int, bool]] = []
+    for episode in episodes:
+        value = value_getter(episode)
+        if value is None:
+            continue
+        observations.append((int(episode["event_time_ms"]), bool(value)))
+    result = _daily_cluster_bootstrap_rate(observations)
+    result["cohort_episode_count"] = len(episodes)
+    result["excluded_episode_count"] = len(episodes) - len(observations)
+    return result
+
+
+def _clustered_execution_flag(
+    episode: dict[str, Any],
+    tests_field: str,
+    successful_outcomes: set[str],
+) -> bool | None:
+    test = _find_execution_test(episode, tests_field, 2.0)
+    if test is None or test.get("outcome") is None:
+        return None
+    return str(test["outcome"]) in successful_outcomes
+
+
+def _event_day_coverage(episodes: list[dict[str, Any]]) -> dict[str, Any]:
+    day_counts = Counter(
+        _utc_event_day(int(episode["event_time_ms"]))
+        for episode in episodes
+    )
+    sizes = list(day_counts.values())
+    return {
+        "event_day_cluster_count": len(day_counts),
+        "days_with_multiple_episodes": sum(size > 1 for size in sizes),
+        "max_episodes_per_day": max(sizes, default=0),
+        "median_episodes_per_day": _median([float(size) for size in sizes]),
+    }
+
+
+def _clustered_cohort_summary(
+    episodes: list[dict[str, Any]],
+    *,
+    tests_field: str,
+    include_confirmation_rate: bool,
+) -> dict[str, Any]:
+    def metrics_for(group: list[dict[str, Any]]) -> dict[str, Any]:
+        metrics: dict[str, Any] = {}
+        if include_confirmation_rate:
+            metrics["confirmation_rate"] = _clustered_metric_for_episodes(
+                group,
+                lambda item: (
+                    True if str(item.get("final_state") or "").upper() == "CONFIRMED"
+                    else False if str(item.get("final_state") or "").upper() == "INVALIDATED"
+                    else None
+                ),
+            )
+        metrics["tp2_reached_rate_2x"] = _clustered_metric_for_episodes(
+            group,
+            lambda item: _clustered_execution_flag(item, tests_field, TP2_OUTCOMES),
+        )
+        metrics["stop_before_tp1_rate_2x"] = _clustered_metric_for_episodes(
+            group,
+            lambda item: _clustered_execution_flag(
+                item, tests_field, STOP_BEFORE_TP1_OUTCOMES
+            ),
+        )
+        return metrics
+
+    side_groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for episode in episodes:
+        side_groups[str(episode.get("side") or "MISSING").upper()].append(episode)
+
+    return {
+        "episode_count": len(episodes),
+        "event_day_coverage": _event_day_coverage(episodes),
+        "metrics": metrics_for(episodes),
+        "by_side": {
+            side: {
+                "episode_count": len(group),
+                "event_day_coverage": _event_day_coverage(group),
+                "metrics": metrics_for(group),
+            }
+            for side, group in sorted(side_groups.items())
+        },
+    }
+
+
+def _event_day_clustered_uncertainty(
+    episodes: list[dict[str, Any]],
+) -> dict[str, Any]:
+    triggered = [
+        item for item in episodes if item.get("first_trigger_time_ms") is not None
+    ]
+    confirmed = [
+        item for item in episodes
+        if str(item.get("final_state") or "").upper() == "CONFIRMED"
+    ]
+    return {
+        "status": "available" if episodes else "no_episodes",
+        "cluster_unit": "UTC event date derived from event_time_ms",
+        "method": "Episode-weighted point estimates with a 95% percentile cluster bootstrap. Each resample draws the same number of UTC event dates with replacement and keeps all eligible episodes from each selected date together.",
+        "bootstrap_replicates": CLUSTER_BOOTSTRAP_REPLICATES,
+        "bootstrap_seed": CLUSTER_BOOTSTRAP_SEED,
+        "first_trigger_cohort": _clustered_cohort_summary(
+            triggered,
+            tests_field="early_trigger_execution_tests",
+            include_confirmation_rate=True,
+        ),
+        "confirmed_entry_cohort": _clustered_cohort_summary(
+            confirmed,
+            tests_field="execution_tests",
+            include_confirmation_rate=False,
+        ),
+        "interpretation_limits": [
+            "UTC event date is a practical dependence check, not a guarantee that episodes on different dates are independent or that every episode on one date belongs to one campaign.",
+            "Intervals are descriptive uncertainty ranges; this is not a significance test or out-of-sample validation.",
+            "The early cohort includes every recorded first-trigger episode, including those later INVALIDATED; confirmation is a future outcome label, not an Early Entry input.",
+            "Execution rates use the 2x stop-buffer benchmark only; 1x and 3x sensitivities remain in the existing outcome tables.",
+        ],
+    }
+
+
+
 def _selected_episode_rows(
     selected_report: dict[str, Any] | None,
     broad_by_key: dict[tuple[str, int], dict[str, Any]],
@@ -995,6 +1196,7 @@ def build_reversal_quality_report(
     first_trigger_quality = _first_trigger_quality_diagnostics(
         episodes, first_trigger_context_version, cutoff_ms
     )
+    event_day_clustered_uncertainty = _event_day_clustered_uncertainty(episodes)
     if benchmark_version == "1.0":
         expected_triggered = sum(item.get("first_trigger_time_ms") is not None for item in episodes)
         if entry_timing_comparison["early_simulated_episode_count"] != expected_triggered:
@@ -1108,7 +1310,7 @@ def build_reversal_quality_report(
     )
 
     return {
-        "schema_version": "1.5",
+        "schema_version": "1.6",
         "report_type": "BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS",
         "method": "descriptive_grouping_of_existing_replay_audit_only",
         "data_integrity": {
@@ -1174,6 +1376,7 @@ def build_reversal_quality_report(
         "major_move_quality_interaction": _major_move_quality_interaction(confirmed),
         "entry_timing_comparison": entry_timing_comparison,
         "first_trigger_quality_diagnostics": first_trigger_quality,
+        "event_day_clustered_uncertainty": event_day_clustered_uncertainty,
         "chronological_stability": chronological_stability,
         "selected_episode_cross_check": selected_rows,
         "interpretation_limits": [
@@ -1190,6 +1393,7 @@ def build_reversal_quality_report(
             "If entry_timing_comparison.status is awaiting_local_replay_refresh, no Early Entry outcomes have been generated from the old confirmation-only audit.",
             "First-trigger quality groups use only the first closed 1M trigger candle and the 15 preceding closed 1M candles; later reclaim/attempt/confirmation details are excluded from feature inputs.",
             "If first_trigger_quality_diagnostics.status is awaiting_local_replay_refresh, no candle-shape or normalized first-trigger statistics are inferred from the older audit.",
+            "Event-day cluster-bootstrap intervals resample UTC event dates as intact clusters; they do not prove independence across dates or identify true campaign boundaries.",
         ],
     }
 

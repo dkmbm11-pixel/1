@@ -6,7 +6,10 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-from analyze_reversal_quality_shadow import build_reversal_quality_report
+from analyze_reversal_quality_shadow import (
+    _daily_cluster_bootstrap_rate,
+    build_reversal_quality_report,
+)
 
 
 def _episode(
@@ -138,6 +141,16 @@ def run() -> None:
     assert report["data_integrity"]["episode_count"] == 5
     assert report["data_integrity"]["confirmed_episode_count"] == 3
     assert report["data_integrity"]["selected_episode_count"] == 1
+
+    clustered = report["event_day_clustered_uncertainty"]
+    assert clustered["status"] == "available"
+    assert clustered["cluster_unit"] == "UTC event date derived from event_time_ms"
+    assert clustered["first_trigger_cohort"]["episode_count"] == 4
+    assert clustered["first_trigger_cohort"]["event_day_coverage"]["event_day_cluster_count"] == 1
+    assert clustered["first_trigger_cohort"]["metrics"]["confirmation_rate"]["event_day_cluster_count"] == 1
+    assert clustered["first_trigger_cohort"]["metrics"]["tp2_reached_rate_2x"]["status"] == "insufficient_event_day_clusters"
+    assert clustered["first_trigger_cohort"]["metrics"]["tp2_reached_rate_2x"]["cluster_bootstrap_95"] is None
+    assert clustered["confirmed_entry_cohort"]["episode_count"] == 3
 
     timing = report["entry_timing_comparison"]
     assert timing["status"] == "available"
@@ -327,6 +340,34 @@ def run() -> None:
         assert "absent from Broad Audit" in str(exc)
     else:
         raise AssertionError("selected episode absent from Broad Audit was accepted")
+
+
+    # Resampling is deterministic and keeps all same-date observations together.
+    clustered_sample = [
+        (1_000, True),
+        (2_000, False),
+        (86_401_000, True),
+        (86_402_000, False),
+        (172_801_000, True),
+        (172_802_000, True),
+    ]
+    clustered_rate = _daily_cluster_bootstrap_rate(clustered_sample)
+    repeated_clustered_rate = _daily_cluster_bootstrap_rate(clustered_sample)
+    assert clustered_rate == repeated_clustered_rate
+    assert clustered_rate["episode_count"] == 6
+    assert clustered_rate["success_count"] == 4
+    assert clustered_rate["rate"] == 0.666667
+    assert clustered_rate["event_day_cluster_count"] == 3
+    assert clustered_rate["days_with_multiple_episodes"] == 3
+    assert clustered_rate["max_episodes_per_day"] == 2
+    assert clustered_rate["status"] == "available"
+    assert clustered_rate["cluster_bootstrap_95"]["lower_95"] <= clustered_rate["rate"]
+    assert clustered_rate["cluster_bootstrap_95"]["upper_95"] >= clustered_rate["rate"]
+
+    one_day = _daily_cluster_bootstrap_rate([(1_000, True), (2_000, False)])
+    assert one_day["status"] == "insufficient_event_day_clusters"
+    assert one_day["event_day_cluster_count"] == 1
+    assert one_day["cluster_bootstrap_95"] is None
 
     print("reversal_quality_diagnostics_synthetic_tests: PASS")
 
