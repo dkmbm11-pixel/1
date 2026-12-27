@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+from datetime import datetime, timezone
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
@@ -58,6 +60,25 @@ def _rate(numerator: int, denominator: int) -> float | None:
     return round(numerator / denominator, 6)
 
 
+def _wilson_interval(successes: int, total: int) -> dict[str, float] | None:
+    """95% Wilson score interval; useful for showing small-sample uncertainty."""
+    if total <= 0:
+        return None
+    z = 1.959963984540054
+    p = successes / total
+    z2 = z * z
+    denominator = 1.0 + z2 / total
+    center = (p + z2 / (2.0 * total)) / denominator
+    margin = (
+        z * math.sqrt((p * (1.0 - p) / total) + (z2 / (4.0 * total * total)))
+        / denominator
+    )
+    return {
+        "lower_95": round(max(0.0, center - margin), 6),
+        "upper_95": round(min(1.0, center + margin), 6),
+    }
+
+
 def _outcome_metrics(episodes: list[dict[str, Any]], multiple: float) -> dict[str, Any]:
     counts: Counter[str] = Counter()
     missing_execution = 0
@@ -88,10 +109,13 @@ def _outcome_metrics(episodes: list[dict[str, Any]], multiple: float) -> dict[st
         "missing_execution_count": missing_execution,
         "tp1_reached_count": tp1_count,
         "tp1_reached_rate": _rate(tp1_count, sample_count),
+        "tp1_reached_wilson_95": _wilson_interval(tp1_count, sample_count),
         "tp2_reached_count": tp2_count,
         "tp2_reached_rate": _rate(tp2_count, sample_count),
+        "tp2_reached_wilson_95": _wilson_interval(tp2_count, sample_count),
         "stop_before_tp1_count": stop_count,
         "stop_before_tp1_rate": _rate(stop_count, sample_count),
+        "stop_before_tp1_wilson_95": _wilson_interval(stop_count, sample_count),
         "neither_tp1_nor_stop_count": no_barrier_count,
         "truncated_outcome_count": truncated_count,
         "outcome_counts": dict(sorted(counts.items())),
@@ -117,6 +141,7 @@ def _state_group(episodes: list[dict[str, Any]]) -> dict[str, Any]:
             if key not in {"CONFIRMED", "INVALIDATED"}
         },
         "confirmation_rate": _rate(confirmed, len(episodes)),
+        "confirmation_rate_wilson_95": _wilson_interval(confirmed, len(episodes)),
     }
 
 
@@ -193,6 +218,143 @@ def _edge_bucket(episode: dict[str, Any], timeframe: str) -> str:
     return "missing"
 
 
+def _directional_range_position_fraction(
+    episode: dict[str, Any],
+    timeframe: str,
+) -> float | None:
+    """Position of the event extreme measured inward from the prior directional edge.
+
+    LONG: (event low - prior low) / prior range.
+    SHORT: (prior high - event high) / prior range.
+    Negative values mean the event extreme pushed beyond the prior range edge.
+    """
+    frame = (episode.get("prior_range_location") or {}).get(timeframe) or {}
+    try:
+        low = float(frame["prior_low"])
+        high = float(frame["prior_high"])
+        extreme = float(episode["event_extreme"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    span = high - low
+    if span <= 0:
+        return None
+    side = str(episode.get("side") or "").upper()
+    if side == "LONG":
+        return (extreme - low) / span
+    if side == "SHORT":
+        return (high - extreme) / span
+    return None
+
+
+def _range_position_bucket(episode: dict[str, Any], timeframe: str) -> str:
+    value = _directional_range_position_fraction(episode, timeframe)
+    if value is None:
+        return "missing"
+    if value <= 0:
+        return "at_or_beyond_prior_edge"
+    if value <= 0.10:
+        return "0_to_10pct"
+    if value <= 0.20:
+        return "10_to_20pct"
+    if value <= 0.40:
+        return "20_to_40pct"
+    return "over_40pct"
+
+
+def _initial_edge_overshoot_r(episode: dict[str, Any]) -> float | None:
+    """Confirmation close beyond the original event 1M edge, normalized by prior 15x1M median range.
+
+    This is measured at the closed 15M confirmation, before the simulated Entry.
+    On re-armed episodes it remains relative to the original event edge by design.
+    """
+    test = next(
+        (
+            item for item in (episode.get("execution_tests") or [])
+            if abs(float(item.get("stop_buffer_multiple", -999)) - 2.0) <= 1e-9
+        ),
+        None,
+    )
+    try:
+        median_range = float(test["median_prior_1m_range"])
+        edge = float(episode["candidate_edge_1m"])
+        close = float(episode["confirmation_close"])
+    except (TypeError, KeyError, ValueError):
+        return None
+    if median_range <= 0:
+        return None
+    side = str(episode.get("side") or "").upper()
+    favorable_distance = close - edge if side == "LONG" else edge - close
+    return favorable_distance / median_range
+
+
+def _initial_edge_overshoot_bucket(episode: dict[str, Any]) -> str:
+    value = _initial_edge_overshoot_r(episode)
+    if value is None:
+        return "missing"
+    if value <= 0:
+        return "at_or_inside_original_edge"
+    if value <= 0.5:
+        return "0_to_0_5R"
+    if value <= 1.0:
+        return "0_5_to_1R"
+    if value <= 2.0:
+        return "1_to_2R"
+    return "over_2R"
+
+
+def _single_dimension_diagnostics(
+    episodes: list[dict[str, Any]],
+    bucket_fn,
+) -> dict[str, Any]:
+    groups = _group_episodes(episodes, bucket_fn)
+    rows = {}
+    for bucket, group in sorted(groups.items()):
+        confirmed = [
+            item for item in group
+            if str(item.get("final_state") or "").upper() == "CONFIRMED"
+        ]
+        rows[bucket] = {
+            **_state_group(group),
+            "post_entry_outcomes": _execution_by_buffer(confirmed),
+        }
+    return rows
+
+
+def _chronological_stability(episodes: list[dict[str, Any]]) -> dict[str, Any]:
+    """Fixed calendar split to expose regime instability; it does not train a filter."""
+    split = datetime(2026, 12, 11, tzinfo=timezone.utc)
+    split_ms = int(split.timestamp() * 1000)
+    periods = (
+        ("early_window_before_2026-12-11", [x for x in episodes if int(x["event_time_ms"]) < split_ms]),
+        ("later_window_from_2026-12-11", [x for x in episodes if int(x["event_time_ms"]) >= split_ms]),
+    )
+    result = []
+    for label, group in periods:
+        ordered_times = [int(x["event_time_ms"]) for x in group]
+        result.append({
+            "period": label,
+            "episode_count": len(group),
+            "first_event_utc": (
+                datetime.fromtimestamp(min(ordered_times) / 1000, timezone.utc).isoformat().replace("+00:00", "Z")
+                if ordered_times else None
+            ),
+            "last_event_utc": (
+                datetime.fromtimestamp(max(ordered_times) / 1000, timezone.utc).isoformat().replace("+00:00", "Z")
+                if ordered_times else None
+            ),
+            "overall": _state_group(group),
+            "by_micro_break_attempts": _single_dimension_diagnostics(group, _attempt_bucket),
+            "by_prior_24h_directional_edge": _single_dimension_diagnostics(
+                group, lambda item: _edge_bucket(item, "24h")
+            ),
+        })
+    return {
+        "split_utc": "2026-12-11T00:00:00Z",
+        "purpose": "fixed chronological stability check only; no fitting or threshold selection",
+        "periods": result,
+    }
+
+
 def _selected_episode_rows(
     selected_report: dict[str, Any] | None,
     broad_by_key: dict[tuple[str, int], dict[str, Any]],
@@ -238,6 +400,9 @@ def _selected_episode_rows(
                 ),
                 "prior_4h_directional_edge": _edge_bucket(broad, "4h"),
                 "prior_24h_directional_edge": _edge_bucket(broad, "24h"),
+                "prior_4h_range_position_from_directional_edge": _directional_range_position_fraction(broad, "4h"),
+                "prior_24h_range_position_from_directional_edge": _directional_range_position_fraction(broad, "24h"),
+                "confirmation_overshoot_vs_original_1m_edge_r": _initial_edge_overshoot_r(broad),
                 "execution_outcomes": {
                     f"{multiple:g}x": next(
                         (
@@ -367,13 +532,32 @@ def build_reversal_quality_report(
         ),
     }
 
+    directional_range_position_diagnostics = {
+        timeframe: {
+            side: _single_dimension_diagnostics(
+                [item for item in episodes if str(item.get("side") or "").upper() == side],
+                lambda item, tf=timeframe: _range_position_bucket(item, tf),
+            )
+            for side in ("LONG", "SHORT")
+        }
+        for timeframe in ("4h", "24h")
+    }
+    initial_edge_overshoot_diagnostics = {
+        side: _single_dimension_diagnostics(
+            [item for item in confirmed if str(item.get("side") or "").upper() == side],
+            _initial_edge_overshoot_bucket,
+        )
+        for side in ("LONG", "SHORT")
+    }
+    chronological_stability = _chronological_stability(episodes)
+
     selected_rows = _selected_episode_rows(selected_report, indexed)
     state_counts = Counter(
         str(item.get("final_state") or "MISSING").upper() for item in episodes
     )
 
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "report_type": "BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS",
         "method": "descriptive_grouping_of_existing_replay_audit_only",
         "data_integrity": {
@@ -411,12 +595,28 @@ def build_reversal_quality_report(
                 "16_to_30m": "More than 15 and up to 30 minutes",
                 "gt_30m": "More than 30 minutes",
             },
+            "directional_range_position": {
+                "formula": "LONG=(event_extreme-prior_low)/(prior_high-prior_low); SHORT=(prior_high-event_extreme)/(prior_high-prior_low)",
+                "buckets": ["at_or_beyond_prior_edge", "0_to_10pct", "10_to_20pct", "20_to_40pct", "over_40pct", "missing"],
+                "source": "4h/24h fully closed candles strictly before the event",
+            },
+            "confirmation_overshoot_vs_original_1m_edge": {
+                "formula": "signed favorable distance from original event candidate_edge_1m to closed 15M confirmation_close / median range of prior 15x1M candles",
+                "buckets": ["at_or_inside_original_edge", "0_to_0_5R", "0_5_to_1R", "1_to_2R", "over_2R", "missing"],
+                "source": "confirmation close and 15 preceding 1M candles, all before next-1M-open Entry",
+                "rearmed_episode_note": "Always measured relative to the original event edge; it is not a reconstruction of the later re-armed micro-edge",
+            },
+            "chronological_stability_split": "2026-12-11T00:00:00Z fixed split; descriptive only, no model fitting",
+            "confidence_intervals": "95% Wilson score intervals for binomial confirmation and execution rates",
             "rates_denominator": "Episodes with an execution result at the relevant stop buffer",
         },
         "candidate_confirmation_by_micro_break_attempts": attempt_diagnostics,
         "candidate_confirmation_by_reclaim_count": reclaim_diagnostics,
         "post_entry_outcomes_by_dimension": dimensions,
         "joint_feature_diagnostics": joint_diagnostics,
+        "directional_range_position_by_side": directional_range_position_diagnostics,
+        "confirmed_initial_edge_overshoot_by_side": initial_edge_overshoot_diagnostics,
+        "chronological_stability": chronological_stability,
         "selected_episode_cross_check": selected_rows,
         "interpretation_limits": [
             "This report groups existing audit outcomes; it does not recalculate signals or change Entry, Stop, TP1, or TP2.",
@@ -425,6 +625,9 @@ def build_reversal_quality_report(
             "Episodes can belong to the same broader market move; episode counts are not an independent-trade sample.",
             "The report is descriptive and does not establish statistical significance, expectancy, or a deployable filter.",
             "No candles after data_cutoff_ms are accepted by this diagnostic builder.",
+            "Directional range-position bins are continuous location descriptors, not evidence of a universal edge threshold.",
+            "Confirmation overshoot is computed at the closed confirmation candle before Entry; it is not an independent predictor from the confirmation process.",
+            "The Dec 11 chronological split checks descriptive stability only and is not a statistically powered out-of-sample test.",
         ],
     }
 
