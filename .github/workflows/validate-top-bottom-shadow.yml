@@ -13,6 +13,9 @@ on:
       - "backfill_top_bottom_1m.py"
       - "BACKFILL_TOP_BOTTOM_1M_LOCAL.bat"
       - "SELF_TEST_top_bottom_1m_backfill.py"
+      - "summarize_selected_sweep_reclaim.py"
+      - "BTCUSDT_SELECTED_SWEEP_RECLAIM_COHORT.json"
+      - "RUN_SELECTED_SWEEP_RECLAIM_AUDIT_LOCAL.bat"
       - ".github/workflows/validate-top-bottom-shadow.yml"
   workflow_dispatch:
 
@@ -53,17 +56,26 @@ jobs:
           batch_updater = Path("UPDATE_Binance_1.0.bat").read_text(encoding="utf-8")
           backfill_launcher = Path("BACKFILL_TOP_BOTTOM_1M_LOCAL.bat").read_text(encoding="utf-8")
           backfill_script = Path("backfill_top_bottom_1m.py").read_text(encoding="utf-8")
-          for marker in ("market_database_local", "--stop-buffer-multipliers", "TOP_BOTTOM_EXECUTION_AUDIT.json", "TOP_BOTTOM_EXECUTION_TRADES.csv"):
+          audit_script = Path("audit_top_bottom_shadow.py").read_text(encoding="utf-8")
+          for marker in ("market_database_local", "--stop-buffer-multipliers", "--data-cutoff", "2026-12-25T23:45:00Z", "2026-12-25T23:59:59.999Z", "TOP_BOTTOM_EXECUTION_AUDIT.json", "TOP_BOTTOM_EXECUTION_TRADES.csv"):
               assert marker in runner, marker
           assert "RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat" in updater
           assert "backfill_top_bottom_1m.py" in updater
           assert "BACKFILL_TOP_BOTTOM_1M_LOCAL.bat" in updater
+          assert "RUN_SELECTED_SWEEP_RECLAIM_AUDIT_LOCAL.bat" in updater
+          assert "summarize_selected_sweep_reclaim.py" in updater
+          assert "BTCUSDT_SELECTED_SWEEP_RECLAIM_COHORT.json" in updater
           assert "UPDATE_Binance_1.0.ps1" in batch_updater
-          assert "2026-11-25 00:00" in backfill_launcher
-          assert "2026-12-14 13:08" in backfill_launcher
+          assert "2026-12-17 00:46" in backfill_launcher
+          assert "2026-12-26 00:00" in backfill_launcher
+          assert 'DEFAULT_START = "2026-12-17T00:46:00Z"' in backfill_script
+          assert 'DEFAULT_END_EXCLUSIVE = "2026-12-26T00:00:00Z"' in backfill_script
           assert "INSERT OR IGNORE" in Path("binance_market_database.py").read_text(encoding="utf-8")
           assert "existing OHLC values are never overwritten" in backfill_script
           assert "UPDATE_Binance_1.0.ps1" in batch_updater
-          assert "def simulate_confirmed_trade" in Path("audit_top_bottom_shadow.py").read_text(encoding="utf-8")
+          assert "post_cutoff_market_candles_used" in audit_script
+          assert "ENTRY_AFTER_DATA_CUTOFF" in audit_script
+          assert "def simulate_confirmed_trade" in audit_script
+          assert "BTCUSDT_SELECTED_SETUP_AUDIT.json" in Path("RUN_SELECTED_SWEEP_RECLAIM_AUDIT_LOCAL.bat").read_text(encoding="utf-8")
           print("local_execution_audit_wiring: PASS")
           PY
