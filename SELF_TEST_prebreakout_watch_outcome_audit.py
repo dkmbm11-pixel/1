@@ -8,7 +8,7 @@ from build_prebreakout_watch_outcome_audit import analyze_rows
 def make_rows(future_bars=96, append_post_cutoff=False, direction="BEARISH"):
     base = datetime(2026, 1, 1, 0, 14, 59, 999000, tzinfo=timezone.utc)
     rows = []
-    for index in range(15 + future_bars):
+    for index in range(16 + future_bars):
         stamp = base + timedelta(minutes=15 * index)
         row = {
             "time_utc": stamp.isoformat(timespec="milliseconds"),
@@ -50,7 +50,7 @@ def make_rows(future_bars=96, append_post_cutoff=False, direction="BEARISH"):
             }])
         rows.append(row)
     if append_post_cutoff:
-        after = base + timedelta(minutes=15 * (15 + future_bars))
+        after = base + timedelta(minutes=15 * (16 + future_bars))
         row = dict(rows[-1])
         row["time_utc"] = after.isoformat(timespec="milliseconds")
         row["decision_engine_v2_pre_breakout_watch_id"] = "W_AFTER"
