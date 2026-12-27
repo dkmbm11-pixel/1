@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "UPDATE_Binance_1.0.bat"
+      - "UPDATE_Binance_1.0.ps1"
       - ".github/workflows/validate-updater.yml"
 
 jobs:
@@ -14,23 +15,22 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Parse embedded PowerShell and verify retry fallback
+      - name: Parse standalone PowerShell and verify bootstrap
         shell: pwsh
         run: |
           $bat = Get-Content -Raw "UPDATE_Binance_1.0.bat"
-          $m = [regex]::Match($bat, '(?s)powershell\.exe .*? -Command "(.+?)"\r?\nif errorlevel')
-          if (-not $m.Success) { throw "Could not locate embedded updater PowerShell command." }
+          $script = Get-Content -Raw "UPDATE_Binance_1.0.ps1"
 
-          $script = $m.Groups[1].Value
           $tokens = $null
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseInput($script, [ref]$tokens, [ref]$errors) | Out-Null
           if ($errors.Count -gt 0) {
             $errors | Format-List *
-            throw "Embedded updater PowerShell contains parse errors."
+            throw "Standalone updater PowerShell contains parse errors."
           }
 
           $required = @(
+            'BINANCE_1_0_UPDATER_SCRIPT_V1',
             '$attempt -le 3',
             '-TimeoutSec 45',
             'https://api.github.com/repos/dkmbm11-pixel/1/contents/',
@@ -39,9 +39,23 @@ jobs:
             'Move-Item -LiteralPath $x.Temp -Destination $x.Target -Force'
           )
           foreach ($marker in $required) {
-            if (-not $script.Contains($marker)) { throw "Updater is missing required safety/retry marker: $marker" }
+            if (-not $script.Contains($marker)) { throw "Standalone updater is missing required marker: $marker" }
           }
 
-          Write-Host "Embedded PowerShell syntax: PASS"
-          Write-Host "Retry + GitHub API blob fallback: PASS"
+          if (-not $bat.Contains('UPDATE_Binance_1.0.ps1')) { throw "Batch bootstrap does not download the standalone updater." }
+          if (-not $bat.Contains('BINANCE_1_0_UPDATER_SCRIPT_V1')) { throw "Batch bootstrap does not validate the standalone updater marker." }
+          $m = [regex]::Match($bat, '(?s)powershell\.exe .*? -Command "(.+?)"\r?\nif errorlevel')
+          if (-not $m.Success) { throw "Could not locate the one-line PowerShell bootstrap." }
+          if ($m.Groups[1].Value.Length -gt 4000) { throw "Bootstrap command is unexpectedly long; keep the batch entrypoint small." }
+
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseInput($m.Groups[1].Value, [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List *
+            throw "Batch bootstrap PowerShell contains parse errors."
+          }
+
+          Write-Host "Standalone updater PowerShell syntax: PASS"
+          Write-Host "Short bootstrap + raw/API fallback + marker validation: PASS"
           Write-Host "Temporary downloads + validate-before-install transaction: PASS"
