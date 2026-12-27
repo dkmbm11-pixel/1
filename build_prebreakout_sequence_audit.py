@@ -71,7 +71,7 @@ def _stats(rows):
             "three_closes_to_15m_acceptance": _median(vals("minutes_three_closes_to_15m_acceptance")),
             "ordered_full_sequence": _median([x["first_15m_acceptance_minutes"] for x in ordered]),
         },
-        "ordered_full_sequence_within_minutes_of_watch_start": {
+        "ordered_full_sequence_within_minutes": {
             str(w): sum(x["ordered_sequence"] and x["first_15m_acceptance_minutes"] <= w for x in valid)
             for w in WINDOWS
         },
