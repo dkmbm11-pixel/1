@@ -43,7 +43,7 @@ echo 1M DB:  %DBROOT%
 echo.
 set /p "START_INPUT=Start UTC [2026-11-25T00:00:00Z]: "
 if defined START_INPUT set "START=%START_INPUT%"
-set /p "END_INPUT=End UTC [2026-12-26T15:37:23Z]: "
+set /p "END_INPUT=End UTC [2026-12-16T18:45:00Z]: "
 if defined END_INPUT set "END=%END_INPUT%"
 
 if not exist "local_replay_reports" mkdir "local_replay_reports"
