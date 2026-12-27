@@ -95,8 +95,8 @@ def test_github_blob_base64_fallback_regex():
     updater = (root / "UPDATE_Binance_1.0.ps1").read_text(encoding="utf-8")
     batch_updater = (root / "UPDATE_Binance_1.0.bat").read_text(encoding="utf-8")
     for source in (updater, batch_updater):
-        assert r"$blob.content -replace '\\\\s',''" not in source
-        assert r"$blob.content -replace '\\s',''" in source
+        assert r"$blob.content -replace '\\s',''" not in source
+        assert r"$blob.content -replace '\s',''" in source
         assert "BACKFILL_TOP_BOTTOM_1M_TAIL_LOCAL.bat" not in source
     print("github_blob_base64_fallback_regex: PASS")
     print("dec26_tail_backfill_excluded_from_updater: PASS")
