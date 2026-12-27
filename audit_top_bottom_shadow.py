@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Chronological shadow audit over the private Binance Vision 1M cache.
+"""Chronological Sweep-Reclaim shadow and execution benchmark audit.
 
-Uses only already-closed Replay 15M event rows and verified local 1M archive
-candles. It never writes to the database, imports the production engine, or
-places orders. Missing bars are reported, never interpolated.
+Uses only closed Replay 15M event rows and closed local USD-M Futures 1M candles.
+Reads monthly Binance 1.0 SQLite partitions or the legacy Vision audit DB in
+read-only mode. It never imports the production engine or places orders.
+Missing bars are reported, never interpolated.
 """
 from __future__ import annotations
 
@@ -261,7 +262,7 @@ def simulate_confirmed_trade(
     tp2 = entry + direction * 2.0 * risk
     path_end = entry_time_ms + int(float(horizon_hours) * 3_600_000)
     path = [x for x in one_minute
-            if entry_time_ms <= int(x["open_time_ms"]) <= path_end]
+            if entry_time_ms <= int(x["open_time_ms"]) < path_end]
     result.update({
         "entry_price": entry, "stop_price": stop,
         "tp1_price": tp1, "tp2_price": tp2,
@@ -545,6 +546,8 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
         "horizon_hours": horizon_hours,
         "replay_15m_rows": len(replay_15m),
         "archive_1m_rows": len(one_minute),
+        "archive_1m_coverage_start_ms": int(one_minute[0]["open_time_ms"]) if one_minute else None,
+        "archive_1m_coverage_end_ms": int(one_minute[-1]["close_time_ms"]) if one_minute else None,
         "event_count": len(event_rows),
         "final_states": dict(transitions),
         "missing_event_15m": missing_event_15m,
