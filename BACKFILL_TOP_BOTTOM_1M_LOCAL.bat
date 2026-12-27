@@ -11,9 +11,9 @@ echo Source: Binance USD-M Futures public Klines (no API key).
 echo Database: market_database_local (local monthly SQLite).
 echo Existing candles are checked and never overwritten.
 echo.
-echo Target UTC range:
-echo   Start inclusive: 2026-11-25 00:00
-echo   End exclusive:   2026-12-14 13:08
+echo Target UTC range (incremental; no Dec 26 candles):
+echo   Start inclusive: 2026-12-17 00:46
+echo   End exclusive:   2026-12-26 00:00
 echo.
 echo Close Binance 1.0 before writing to the local database.
 echo Press Ctrl+C to cancel, or any key to continue.
