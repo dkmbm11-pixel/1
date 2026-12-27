@@ -1222,9 +1222,9 @@ def _paired_rate_difference_bootstrap(
     for _ in range(CLUSTER_BOOTSTRAP_REPLICATES):
         sampled_indices: list[int] = []
         for _ in range(block_count):
-            start = rng.randrange(0, day_count - block_length_days + 1)
+            start = rng.randrange(0, calendar_day_count - block_length_days + 1)
             sampled_indices.extend(range(start, start + block_length_days))
-        sampled_indices = sampled_indices[:day_count]
+        sampled_indices = sampled_indices[:calendar_day_count]
         sample = [
             pair
             for day_index in sampled_indices
@@ -1255,7 +1255,8 @@ def _paired_rate_difference_bootstrap(
         }
     return {
         "status": "available" if interval is not None else "no_bootstrap_samples",
-        "event_day_cluster_count": day_count,
+        "event_day_cluster_count": event_day_cluster_count,
+        "calendar_day_count": calendar_day_count,
         "expected_block_length_days": block_length_days,
         "early_minus_confirmed_difference_ci_95": interval,
         "bootstrap_replicates": len(differences),
