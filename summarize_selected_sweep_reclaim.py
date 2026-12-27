@@ -238,6 +238,9 @@ def build_selected_cohort_report(audit: dict[str, Any], config: dict[str, Any]) 
         "input_audit": {
             "start_time_ms": audit.get("start_time_ms"),
             "end_time_ms": audit.get("end_time_ms"),
+            "data_cutoff_ms": audit.get("data_cutoff_ms"),
+            "data_cutoff_utc": audit.get("data_cutoff_utc"),
+            "post_cutoff_market_candles_used": audit.get("post_cutoff_market_candles_used"),
             "horizon_hours": audit.get("horizon_hours"),
             "replay_15m_rows": audit.get("replay_15m_rows"),
             "archive_1m_rows": audit.get("archive_1m_rows"),
