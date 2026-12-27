@@ -9,9 +9,84 @@ from pathlib import Path
 from audit_top_bottom_shadow import (run_audit, range_location_context,
                                      load_1m_archive, simulate_confirmed_trade)
 from top_bottom_detector_shadow import run_self_test
+from summarize_selected_sweep_reclaim import build_selected_cohort_report, write_trades_csv
 
+
+
+def test_selected_setup_cohort_filter():
+    root = Path(__file__).resolve().parent
+    config = __import__("json").loads(
+        (root / "BTCUSDT_SELECTED_SWEEP_RECLAIM_COHORT.json").read_text(encoding="utf-8")
+    )
+    episodes = []
+    for index, setup in enumerate(config["setups"]):
+        day = setup["date_utc"]
+        base = int(__import__("datetime").datetime.fromisoformat(
+            day + "T12:00:00+00:00"
+        ).timestamp() * 1000)
+        side = setup["side"]
+        ref = float(setup["reference_entry_price"])
+
+        def make_episode(event_ms, entry, state="CONFIRMED", suffix=""):
+            return {
+                "side": side,
+                "event_time_ms": event_ms,
+                "event_type": "TEST_" + setup["setup_id"] + suffix,
+                "final_state": state,
+                "confirmation_time_ms": event_ms + 900_000,
+                "execution_tests": [
+                    {
+                        "stop_buffer_multiple": mult,
+                        "entry_price": entry,
+                        "stop_price": entry - 100 if side == "LONG" else entry + 100,
+                        "tp1_price": entry + 100 if side == "LONG" else entry - 100,
+                        "tp2_price": entry + 200 if side == "LONG" else entry - 200,
+                        "outcome": "TP2_REACHED_AFTER_TP1" if mult < 3 else "TP1_REACHED_TP2_UNREACHED_WITHIN_HORIZON",
+                        "risk_price": 100,
+                        "stop_buffer": 10 * mult,
+                        "bars_held": 20,
+                    }
+                    for mult in (1.0, 2.0, 3.0)
+                ],
+            }
+
+        # Closest confirmed event must be selected, independent of its TP/SL result.
+        episodes.append(make_episode(base, ref * 1.0005, suffix="_NEAREST"))
+        episodes.append(make_episode(base + 1_800_000, ref * 1.003, suffix="_FARTHER"))
+        # Even a closer price cannot displace a non-confirmed event.
+        episodes.append(make_episode(base + 3_600_000, ref, state="INVALIDATED", suffix="_INVALIDATED"))
+
+    # Explicitly ensure later events outside the cohort do not enter the five-setup report.
+    episodes.append({
+        "side": "SHORT", "event_time_ms": 1798378200000, "event_type": "OUT_OF_SCOPE_26DEC",
+        "final_state": "CONFIRMED", "execution_tests": [],
+    })
+    audit = {
+        "start_time_ms": 0, "end_time_ms": 1, "horizon_hours": 6,
+        "replay_15m_rows": 1, "archive_1m_rows": 1,
+        "archive_1m_coverage_start_ms": 0, "archive_1m_coverage_end_ms": 1,
+        "missing_event_15m": 0, "missing_pre_event_1m": 0, "one_minute_gap_count": 0,
+        "episodes": episodes,
+    }
+    report = build_selected_cohort_report(audit, config)
+    assert report["selected_setup_count"] == 5, report
+    assert len(report["selected_setups"]) == 5, report
+    assert all(x["candidate_count"] == 2 for x in report["selected_setups"]), report
+    assert all(x["episode"]["event_type"].endswith("_NEAREST") for x in report["selected_setups"]), report
+    assert all("26DEC" not in x["episode"]["event_type"] for x in report["selected_setups"]), report
+
+    with tempfile.TemporaryDirectory() as tmp:
+        output = Path(tmp) / "selected_trades.csv"
+        write_trades_csv(report, output)
+        with output.open("r", encoding="utf-8-sig", newline="") as handle:
+            trades = list(csv.DictReader(handle))
+        assert len(trades) == 15, len(trades)
+        assert {row["setup_id"] for row in trades} == {x["setup_id"] for x in report["selected_setups"]}
+    print("selected_setup_cohort_exact_anchor_filter: PASS")
+    print("selected_setup_trade_export: PASS")
 
 def run():
+    test_selected_setup_cohort_filter()
     detector_tests = run_self_test()
     assert detector_tests.get('rearm_after_reclaimed_micro_break') == 'PASS', detector_tests
     assert detector_tests.get('bounded_rearm_window') == 'PASS', detector_tests
