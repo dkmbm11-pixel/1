@@ -80,7 +80,7 @@ class PrebreakoutSequenceAuditTests(unittest.TestCase):
 
     def test_price_context_is_not_mislabelled_as_sequence_entry(self):
         context = analyze_report(source([watch()]))["summary"]["all_watches"]["watch_start_price_context_not_sequence_entry"]
-        self.assertIn("not to a later sequence milestone", context["anchor"])
+        self.assertIn("not at a later sequence milestone", context["anchor"])
         self.assertEqual(context["4h_quality_proxy_count"], 1)
 
 
