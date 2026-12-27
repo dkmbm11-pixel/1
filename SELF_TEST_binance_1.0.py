@@ -170,9 +170,16 @@ class DecisionEngineInputIntegrityTests(unittest.TestCase):
 
 class UpdaterIntegrityTests(unittest.TestCase):
     def test_updater_has_no_hash_pins_and_validates_downloaded_and_installed_sources(self):
-        updater = Path(__file__).with_name("UPDATE_Binance_1.0.bat").read_text(
+        bootstrap = Path(__file__).with_name("UPDATE_Binance_1.0.bat").read_text(
             encoding="utf-8-sig"
         )
+        updater = Path(__file__).with_name("UPDATE_Binance_1.0.ps1").read_text(
+            encoding="utf-8-sig"
+        )
+        # The BAT is now a small bootstrap; source download, file-marker
+        # validation, transactional install and rollback live in the PS1.
+        self.assertIn("UPDATE_Binance_1.0.ps1", bootstrap)
+        self.assertIn("BINANCE_1_0_UPDATER_SCRIPT_V1", bootstrap)
         self.assertNotIn("Get-FileHash", updater)
         self.assertNotIn("SHA-256", updater)
         self.assertNotIn("Expected=", updater)
