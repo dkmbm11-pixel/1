@@ -10,6 +10,10 @@ on:
       - "RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat"
       - "UPDATE_Binance_1.0.bat"
       - "UPDATE_Binance_1.0.ps1"
+      - "backfill_top_bottom_1m.py"
+      - "BACKFILL_TOP_BOTTOM_1M_LOCAL.bat"
+      - "SELF_TEST_top_bottom_1m_backfill.py"
+      - "UPDATE_Binance_1.0.ps1"
       - ".github/workflows/validate-top-bottom-shadow.yml"
   workflow_dispatch:
 
@@ -38,6 +42,9 @@ jobs:
       - name: Run chronological SQLite/CSV and execution benchmark integration tests
         run: python SELF_TEST_top_bottom_shadow.py
 
+      - name: Run local Futures 1m backfill safety and idempotency tests
+        run: python SELF_TEST_top_bottom_1m_backfill.py
+
       - name: Validate local launcher and updater wiring
         run: |
           python - <<'PY'
@@ -48,6 +55,13 @@ jobs:
           for marker in ("market_database_local", "--stop-buffer-multipliers", "TOP_BOTTOM_EXECUTION_AUDIT.json", "TOP_BOTTOM_EXECUTION_TRADES.csv"):
               assert marker in runner, marker
           assert "RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat" in updater
+          assert "backfill_top_bottom_1m.py" in updater
+          assert "BACKFILL_TOP_BOTTOM_1M_LOCAL.bat" in updater
+          assert "UPDATE_Binance_1.0.ps1" in batch_updater
+          assert "2026-11-25 00:00" in backfill_launcher
+          assert "2026-12-14 13:08" in backfill_launcher
+          assert "INSERT OR IGNORE" in Path("binance_market_database.py").read_text(encoding="utf-8")
+          assert "existing OHLC values are never overwritten" in backfill_script
           assert "UPDATE_Binance_1.0.ps1" in batch_updater
           assert "def simulate_confirmed_trade" in Path("audit_top_bottom_shadow.py").read_text(encoding="utf-8")
           print("local_execution_audit_wiring: PASS")
