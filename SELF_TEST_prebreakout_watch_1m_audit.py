@@ -57,7 +57,7 @@ class PrebreakoutWatch1MAuditTests(unittest.TestCase):
             minute(start + 120_000, 101.4, 101.7, 100.8, 101.3),# retest, accepted close
             minute(start + 180_000, 101.3, 101.8, 101.2, 101.5),
         ]
-        rows = [replay_row(BASE, "W1"), replay_row(BASE + INTERVAL_15M)]
+        rows = [replay_row(BASE, "W1"), replay_row(BASE + INTERVAL_15M, replay_close="102")]
         report = analyze_watch_cohort(rows, [previous] + bars, CUTOFF)
         watch = report["watch_records"][0]
         path = watch["range_path"]
