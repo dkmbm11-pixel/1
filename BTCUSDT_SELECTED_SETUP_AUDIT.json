@@ -1133,7 +1133,7 @@
       "selection_entry_price": 42992.7,
       "selection_entry_difference": 36.270000000004075,
       "selection_entry_deviation_pct": 0.08429204789239453,
-      "selection_rule": "nearest confirmed same-day/same-side 1x next-1M-open Entry to fixed reference price",
+      "selection_rule": "retain all explicitly anchored confirmed UTC episodes separately; identify the primary representative by closest 1x Entry to the fixed reference price",
       "candidate_count": 2,
       "candidate_trace": [
         {
