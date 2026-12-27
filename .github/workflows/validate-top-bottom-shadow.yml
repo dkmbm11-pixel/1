@@ -665,6 +665,13 @@ jobs:
               "2026-12-16T18:29:59.999000Z",
           }
 
+          expected_setup_ids = {
+              "SHORT_2026-11-27",
+              "SHORT_2026-11-30_0414",
+              "SHORT_2026-11-30_1344",
+              "LONG_2026-12-05",
+              "LONG_2026-12-16",
+          }
           setup_summary = report["selected_setup_group_summary"]
           assert setup_summary["status"] == "available"
           assert setup_summary["setup_group_count"] == 5
