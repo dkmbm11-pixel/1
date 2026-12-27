@@ -3853,6 +3853,7 @@ class HistoricalReplayTests(unittest.TestCase):
         )
 
 
+    @staticmethod
     def _kline(open_ms, interval_ms, delta_quote=10.0):
         close_ms = open_ms + interval_ms - 1
         total_quote = 100.0
@@ -9923,8 +9924,15 @@ class MonthlyMarketDatabaseTests(unittest.TestCase):
                     "SELECT COUNT(*) FROM ohlcv_candles"
                 ).fetchone()[0], 1)
                 self.assertEqual(conn.execute(
-                    "SELECT COUNT(*) FROM source_watermarks"
+                    "SELECT COUNT(*) FROM source_watermarks "
+                    "WHERE lower(source) LIKE '%coinglass%' "
+                    "OR lower(source) LIKE '%heatmap%' "
+                    "OR lower(dataset) LIKE '%key_liquidation%'"
                 ).fetchone()[0], 0)
+                self.assertEqual(conn.execute(
+                    "SELECT COUNT(*) FROM source_watermarks WHERE dataset='ohlcv' "
+                    "AND source='BINANCE_USDM_PUBLIC_KLINES'"
+                ).fetchone()[0], 1)
                 self.assertEqual(conn.execute(
                     "SELECT COUNT(*) FROM collection_gaps"
                 ).fetchone()[0], 0)
@@ -10540,7 +10548,7 @@ class MonthlyMarketDatabaseReplayReadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             manager = MARKET_DB.MonthlyMarketDatabase(temp)
             stamp = int(datetime(2026, 12, 21, tzinfo=timezone.utc).timestamp() * 1000)
-            manager.save_candles([self._candle(stamp)])
+            manager.save_candles([MonthlyMarketDatabaseTests._candle(stamp)])
             manifest = manager.write_local_manifest()
             self.assertEqual(manifest["schema_version"], 5)
             self.assertEqual(manifest["partitioning"], "UTC_CALENDAR_MONTH")
