@@ -23,6 +23,8 @@ on:
       - "TOP_BOTTOM_EXECUTION_AUDIT.json"
       - "TOP_BOTTOM_EXECUTION_TRADES.csv"
       - ".github/workflows/validate-top-bottom-shadow.yml"
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 # Shadow audit diagnostics are informational and must remain no-lookahead.
