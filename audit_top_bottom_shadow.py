@@ -397,6 +397,79 @@ def summarize_execution_tests(episodes: list[dict[str, Any]], multipliers: list[
     }
 
 
+def build_first_trigger_context(
+    side: str, event_time_ms: int, event_extreme: float, candidate_edge: float,
+    trigger_bar: dict[str, Any], one_by_close: dict[int, dict[str, Any]],
+) -> dict[str, Any]:
+    """Freeze only facts available when the first closed 1M trigger candle completes."""
+    side = str(side).upper()
+    trigger_close_ms = int(trigger_bar["close_time_ms"])
+    expected = [trigger_close_ms - offset * INTERVAL_1M for offset in range(15, 0, -1)]
+    prior = [one_by_close.get(close_ms) for close_ms in expected]
+    available = [bar for bar in prior if bar is not None]
+    contiguous = (
+        len(available) == 15
+        and all(int(bar["close_time_ms"]) == ts for bar, ts in zip(available, expected))
+        and all(int(b["open_time_ms"]) - int(a["open_time_ms"]) == INTERVAL_1M
+                for a, b in zip(available, available[1:]))
+    )
+    median_range = None
+    if contiguous:
+        ranges = sorted(float(bar["high"]) - float(bar["low"]) for bar in available)
+        median_range = ranges[len(ranges) // 2]
+    o, h, lo, c = (float(trigger_bar[k]) for k in ("open", "high", "low", "close"))
+    candle_range = max(0.0, h - lo)
+    directional_body = c - o if side == "LONG" else o - c
+    edge_distance = c - candidate_edge if side == "LONG" else candidate_edge - c
+    sweep_distance = c - event_extreme if side == "LONG" else event_extreme - c
+
+    def relative(value: float) -> float | None:
+        if median_range is None or median_range <= 0:
+            return None
+        return round(value / median_range, 6)
+
+    return {
+        "signal_close_time_ms": trigger_close_ms,
+        "entry_not_before_time_ms": trigger_close_ms + 1,
+        "trigger_candle": {
+            "open": o, "high": h, "low": lo, "close": c,
+            "range": round(candle_range, 8),
+        },
+        "original_candidate_edge": float(candidate_edge),
+        "event_extreme": float(event_extreme),
+        "event_to_first_trigger_minutes": round((trigger_close_ms - event_time_ms) / 60_000, 6),
+        "favourable_edge_break_distance": round(edge_distance, 8),
+        "favourable_distance_from_sweep_extreme": round(sweep_distance, 8),
+        "directional_body_fraction_of_trigger_range": (
+            round(directional_body / candle_range, 6) if candle_range > 0 else None
+        ),
+        "favourable_close_location": (
+            round((c - lo) / candle_range if side == "LONG" else (h - c) / candle_range, 6)
+            if candle_range > 0 else None
+        ),
+        "prior_15_closed_1m_bar_count": len(available),
+        "prior_15_closed_1m_contiguous": contiguous,
+        "prior_15_closed_1m_first_close_time_ms": (
+            int(available[0]["close_time_ms"]) if available else None
+        ),
+        "prior_15_closed_1m_last_close_time_ms": (
+            int(available[-1]["close_time_ms"]) if available else None
+        ),
+        "prior_15_closed_1m_median_range": (
+            round(median_range, 8) if median_range is not None else None
+        ),
+        "edge_break_strength_in_prior_15m_ranges": relative(edge_distance),
+        "trigger_range_in_prior_15m_ranges": relative(candle_range),
+        "distance_from_sweep_extreme_in_prior_15m_ranges": relative(sweep_distance),
+        "feature_availability": (
+            "complete_15_bar_baseline"
+            if contiguous and median_range is not None and median_range > 0
+            else "insufficient_or_zero_range_prior_15_bar_baseline"
+        ),
+        "no_future_data_used": True,
+    }
+
+
 def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
               horizon_hours: float = 6.0,
               stop_buffer_multipliers: tuple[float, ...] = (1.0, 2.0, 3.0),
@@ -477,9 +550,19 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
         relevant_1m = [x for x in one_minute
                        if event_ms < int(x["close_time_ms"]) <= horizon_end]
         seen_transitions = []
+        first_trigger_context = None
         last_state = watch.state
         for bar in relevant_1m:
             result = watch.process_1m(bar, int(bar["close_time_ms"]) + 1)
+            close_ms = int(bar["close_time_ms"])
+            if (
+                first_trigger_context is None
+                and watch.first_trigger_time_ms is not None
+                and close_ms == int(watch.first_trigger_time_ms)
+            ):
+                first_trigger_context = build_first_trigger_context(
+                    side, event_ms, extreme, edge, bar, one_by_close
+                )
             if result["state"] != last_state:
                 seen_transitions.append({
                     "time_ms": int(bar["close_time_ms"]),
@@ -487,7 +570,6 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
                     "reason": result["reason"],
                 })
                 last_state = result["state"]
-            close_ms = int(bar["close_time_ms"])
             if close_ms % INTERVAL_15M == INTERVAL_15M - 1:
                 if close_ms not in fifteen:
                     watch.state = "DATA_GAP"
@@ -515,6 +597,7 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
             "event_extreme": extreme, "candidate_edge_1m": edge,
             "final_state": snap["state"], "reason": snap["reason"],
             "first_trigger_time_ms": snap["first_trigger_time_ms"],
+            "first_trigger_context": first_trigger_context,
             "trigger_time_ms": snap["trigger_time_ms"],
             "confirmation_time_ms": snap["confirmation_time_ms"],
             "confirmation_close": snap["confirmation_close"],
@@ -586,6 +669,15 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
         "data_cutoff_utc": datetime.fromtimestamp(data_cutoff_ms / 1000, timezone.utc).isoformat(),
         "post_cutoff_market_candles_used": False,
         "early_entry_benchmark_version": "1.0",
+        "first_trigger_context_version": "1.0",
+        "first_trigger_context_policy": {
+            "snapshot": "the first-ever 1M micro-break candle, captured immediately after that candle closes",
+            "entry_boundary": "the next exact 1M open; all context timestamps and baseline bars precede this boundary",
+            "baseline": "the preceding 15 fully closed 1M candles strictly before the trigger candle",
+            "normalization": "favourable edge overshoot, trigger candle range, and distance from frozen sweep extreme divided by the prior-15-bar median range",
+            "candle_shape": "directional body fraction and favourable close location are calculated from the first-trigger candle only",
+            "not_available": "no 15-bar baseline or normalized feature is inferred if the preceding 15 contiguous 1M bars are not present",
+        },
         "early_entry_benchmark_policy": {
             "signal": "first ever closed 1M micro-break trigger",
             "entry": "next exact 1M open after that trigger close",
@@ -610,6 +702,8 @@ def run_audit(replay_csv: Path, archive_db: Path, start_ms: int, end_ms: int,
             "Only reversal events already emitted in the historical 15M Replay are armed; this does not measure events the upstream event detector never emitted.",
             "Execution outcomes are hypothetical OHLC touch proxies. Confirmed Entry uses the next 1M open after closed 15M acceptance; Early Entry uses the next 1M open after the first ever closed 1M micro-break. Each variant applies the same Stop/TP formula and horizon from its own Entry; price levels therefore differ between variants.",
             "Early Entry is simulated for every episode with a recorded first trigger, including those later INVALIDATED; do not condition Early performance on future confirmation when evaluating the Early signal.",
+            "First-trigger context contains only the first closed 1M signal candle and the preceding 15 closed 1M candles; its next eligible Entry is the following 1M open.",
+            "If the prior-15-bar history is incomplete or has zero median range, normalized first-trigger features are unavailable rather than estimated.",
             "Early-versus-Confirmed paired outcomes are conditional on episodes that eventually CONFIRMED and are therefore a timing comparison, not an unconditional Early signal quality estimate.",
             "A missing 1M or 15M bar is not interpolated; the affected episode is marked as a data gap or missing source.",
             "Initial micro-edge uses the immediately preceding 1M low/high; after a reclaim, a fresh local 1M edge is used for a new attempt.",
