@@ -1781,6 +1781,100 @@ def _selected_episode_rows(
     return rows
 
 
+def _selected_setup_group_summary(selected_rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Summarize selected episodes by setup group so repeated episodes are not counted as separate setups."""
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in selected_rows:
+        setup_id = str(row.get("setup_id") or "").strip()
+        if not setup_id:
+            raise ValueError("Selected episode row has no setup_id for group summary")
+        grouped[setup_id].append(row)
+
+    setup_groups: list[dict[str, Any]] = []
+    for setup_id, rows in sorted(
+        grouped.items(),
+        key=lambda item: min(int(row["event_time_ms"]) for row in item[1]),
+    ):
+        sides = {str(row.get("side") or "").upper() for row in rows}
+        if len(sides) != 1:
+            raise ValueError(f"Selected setup group mixes trade directions: {setup_id}")
+        price_rows = [
+            row.get("entry_timing_price_advantage_2x") or {}
+            for row in rows
+        ]
+        price_rows = [row for row in price_rows if row.get("status") == "available"]
+        advantages = [
+            float(row["early_price_advantage_in_trade_direction_usdt"])
+            for row in price_rows
+            if row.get("early_price_advantage_in_trade_direction_usdt") is not None
+        ]
+        advantages_r = [
+            float(row["advantage_in_early_r"])
+            for row in price_rows
+            if row.get("advantage_in_early_r") is not None
+        ]
+        early_tp2 = sum(
+            row.get("early_trigger_execution_outcomes", {}).get("2x") == "TP2_REACHED_AFTER_TP1"
+            for row in rows
+        )
+        confirmed_tp2 = sum(
+            row.get("execution_outcomes", {}).get("2x") == "TP2_REACHED_AFTER_TP1"
+            for row in rows
+        )
+        setup_groups.append({
+            "setup_id": setup_id,
+            "side": next(iter(sides)),
+            "episode_count": len(rows),
+            "event_times_utc": [
+                row.get("event_time_utc")
+                for row in sorted(rows, key=lambda item: int(item["event_time_ms"]))
+            ],
+            "entry_price_advantage_2x": {
+                "matched_episode_count": len(advantages),
+                "early_price_more_favourable_episode_count": sum(value > 0 for value in advantages),
+                "confirmed_price_more_favourable_episode_count": sum(value < 0 for value in advantages),
+                "equal_entry_price_episode_count": sum(value == 0 for value in advantages),
+                "median_early_price_advantage_usdt": _median(advantages),
+                "median_early_price_advantage_in_early_r": _median(advantages_r),
+            },
+            "execution_outcomes_2x": {
+                "early_tp2_episode_count": early_tp2,
+                "confirmed_tp2_episode_count": confirmed_tp2,
+                "episode_count": len(rows),
+            },
+        })
+
+    group_usdt = [
+        row["entry_price_advantage_2x"]["median_early_price_advantage_usdt"]
+        for row in setup_groups
+        if row["entry_price_advantage_2x"]["median_early_price_advantage_usdt"] is not None
+    ]
+    group_r = [
+        row["entry_price_advantage_2x"]["median_early_price_advantage_in_early_r"]
+        for row in setup_groups
+        if row["entry_price_advantage_2x"]["median_early_price_advantage_in_early_r"] is not None
+    ]
+    positive_groups = sum(value > 0 for value in group_usdt)
+    negative_groups = sum(value < 0 for value in group_usdt)
+    return {
+        "status": "available" if setup_groups else "no_selected_setup_groups",
+        "setup_group_count": len(setup_groups),
+        "episode_count": len(selected_rows),
+        "groups_with_positive_median_early_price_advantage": positive_groups,
+        "groups_with_negative_median_early_price_advantage": negative_groups,
+        "groups_with_zero_median_early_price_advantage": sum(value == 0 for value in group_usdt),
+        "unweighted_median_of_setup_group_medians_usdt": _median(group_usdt),
+        "unweighted_median_of_setup_group_medians_in_early_r": _median(group_r),
+        "setup_groups": setup_groups,
+        "interpretation_limits": [
+            "Repeated episodes remain separate episode rows but are grouped under one selected setup_id for setup-level summaries; for example, the two LONG 2026-12-16 episodes count as one setup group.",
+            "Group medians are unweighted across setup groups; this prevents a group with multiple episodes from receiving extra weight in the setup-level centre.",
+            "Only five selected setup groups are available; no confidence interval or deployable performance claim is calculated from this selected subset.",
+            "TP2 counts remain episode outcome counts within each group and are not independent-trade counts.",
+        ],
+    }
+
+
 def build_reversal_quality_report(
     audit: dict[str, Any],
     selected_report: dict[str, Any] | None = None,
@@ -1927,12 +2021,13 @@ def build_reversal_quality_report(
     chronological_stability = _chronological_stability(episodes)
 
     selected_rows = _selected_episode_rows(selected_report, indexed)
+    selected_setup_group_summary = _selected_setup_group_summary(selected_rows)
     state_counts = Counter(
         str(item.get("final_state") or "MISSING").upper() for item in episodes
     )
 
     return {
-        "schema_version": "1.8",
+        "schema_version": "1.9",
         "report_type": "BTCUSDT_REVERSAL_QUALITY_DIAGNOSTICS",
         "method": "descriptive_grouping_of_existing_replay_audit_only",
         "data_integrity": {
@@ -2001,6 +2096,7 @@ def build_reversal_quality_report(
         "event_day_clustered_uncertainty": event_day_clustered_uncertainty,
         "chronological_stability": chronological_stability,
         "selected_episode_cross_check": selected_rows,
+        "selected_setup_group_summary": selected_setup_group_summary,
         "interpretation_limits": [
             "This report groups existing audit outcomes; it does not recalculate signals or change Entry, Stop, TP1, or TP2.",
             "Confirmation rate and post-Entry TP outcomes answer different questions and must not be conflated.",
