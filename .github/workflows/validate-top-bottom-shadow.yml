@@ -23,6 +23,8 @@ on:
       - "TOP_BOTTOM_EXECUTION_AUDIT.json"
       - "TOP_BOTTOM_EXECUTION_TRADES.csv"
       - ".github/workflows/validate-top-bottom-shadow.yml"
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 # Shadow audit diagnostics are informational and must remain no-lookahead.
@@ -492,7 +494,28 @@ jobs:
               "2026-12-16T16:44:59.999000Z",
               "2026-12-16T18:29:59.999000Z",
           }
-          print("reversal_quality_diagnostics_artifact: PASS (broad joint cohorts + selected 6-episode cross-check)")
+          range_diag = report["directional_range_position_by_side"]
+          for timeframe in ("4h", "24h"):
+              for side in ("LONG", "SHORT"):
+                  assert sum(row["episode_count"] for row in range_diag[timeframe][side].values()) == sum(
+                      episode["side"] == side for episode in broad["episodes"]
+                  ), (timeframe, side)
+          acceptance_diag = report["confirmed_initial_edge_overshoot_by_side"]
+          for side in ("LONG", "SHORT"):
+              assert sum(row["episode_count"] for row in acceptance_diag[side].values()) == sum(
+                  episode["side"] == side and episode["final_state"] == "CONFIRMED"
+                  for episode in broad["episodes"]
+              ), side
+          stability = report["chronological_stability"]
+          assert sum(period["episode_count"] for period in stability["periods"]) == len(broad["episodes"])
+          for period in stability["periods"]:
+              assert sum(row["episode_count"] for row in period["by_micro_break_attempts"].values()) == period["episode_count"]
+              assert sum(row["episode_count"] for row in period["by_prior_24h_directional_edge"].values()) == period["episode_count"]
+          for period in report["candidate_confirmation_by_micro_break_attempts"].values():
+              ci = period["confirmation_rate_wilson_95"]
+              if ci is not None:
+                  assert 0 <= ci["lower_95"] <= ci["upper_95"] <= 1
+          print("reversal_quality_diagnostics_artifact: PASS (joint cohorts + continuous edge/overshoot diagnostics + chronological stability + selected 6)")
           PY
 
       - name: Upload reversal quality diagnostics report

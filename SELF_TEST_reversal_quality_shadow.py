@@ -21,6 +21,7 @@ def _episode(
         if state == "CONFIRMED":
             tests.append({
                 "stop_buffer_multiple": multiple,
+                "median_prior_1m_range": 10.0,
                 "outcome": (outcomes or {}).get(multiple, "STOP_BEFORE_TP1"),
             })
     return {
@@ -29,10 +30,13 @@ def _episode(
         "final_state": state,
         "micro_break_attempts": attempts,
         "reclaim_count": reclaims,
+        "event_extreme": 94.0,
+        "candidate_edge_1m": 100.0,
+        "confirmation_close": 102.0 if state == "CONFIRMED" else None,
         "confirmation_time_ms": event_ms + 15 * 60_000 if state == "CONFIRMED" else None,
         "prior_range_location": {
-            "4h": {"directional_edge_20pct": True},
-            "24h": {"directional_edge_20pct": False},
+            "4h": {"prior_high": 110.0, "prior_low": 90.0, "directional_edge_20pct": True},
+            "24h": {"prior_high": 120.0, "prior_low": 80.0, "directional_edge_20pct": False},
         },
         "execution_tests": tests,
     }
@@ -115,6 +119,22 @@ def run() -> None:
     assert selected_rows[0]["prior_4h_directional_edge"] == "edge"
     assert selected_rows[0]["prior_24h_directional_edge"] == "not_edge"
     assert selected_rows[0]["event_to_confirmation_minutes"] == 15
+    assert selected_rows[0]["prior_4h_range_position_from_directional_edge"] == 0.2
+    assert selected_rows[0]["prior_24h_range_position_from_directional_edge"] == 0.35
+    assert selected_rows[0]["confirmation_overshoot_vs_original_1m_edge_r"] == 0.2
+
+    range_diag = report["directional_range_position_by_side"]
+    assert range_diag["4h"]["LONG"]["10_to_20pct"]["episode_count"] == 5
+    assert range_diag["24h"]["LONG"]["20_to_40pct"]["episode_count"] == 5
+    assert range_diag["4h"]["LONG"]["10_to_20pct"]["confirmation_rate_wilson_95"]["lower_95"] > 0
+    overshoot = report["confirmed_initial_edge_overshoot_by_side"]["LONG"]
+    assert overshoot["0_to_0_5R"]["episode_count"] == 3
+    assert overshoot["0_to_0_5R"]["post_entry_outcomes"]["2x"]["tp2_reached_wilson_95"]["upper_95"] <= 1
+    stability = report["chronological_stability"]
+    assert stability["split_utc"] == "2026-12-11T00:00:00Z"
+    assert stability["periods"][0]["episode_count"] == 5
+    assert stability["periods"][1]["episode_count"] == 0
+    assert stability["periods"][0]["by_micro_break_attempts"]["1"]["episode_count"] == 1
 
     joint = report["joint_feature_diagnostics"]
     assert sum(x["episode_count"] for x in joint["prior_24h_edge_x_micro_break_attempts"]) == 5
