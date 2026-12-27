@@ -28904,7 +28904,7 @@ renderEventHistory();
             "data_quality_scope": {
                 "binance_closed_ohlc_15m_1h_4h_1d": "READY",
                 "binance_5m_signed_quote_delta_proxy": "READY",
-                "monthly_market_database":                "monthly_market_database": str((dataset.get("market_database_restore") or {}).get("status") or "LOCAL_DATABASE_OR_API_ONLY"),
+                "monthly_market_database": str((dataset.get("market_database_restore") or {}).get("status") or "LOCAL_DATABASE_OR_API_ONLY"),
                 "monthly_market_database_integrity": str(
                     (dataset.get("market_database_inventory") or {}).get("status") or "NOT_AUDITED"
                 ),
