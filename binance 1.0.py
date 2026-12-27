@@ -14623,7 +14623,8 @@ class ReplayCancelled(RuntimeError):
 
 class HistoricalReplayProvider:
     SYMBOL = "BTCUSDT"
-    MAX_REPLAY_DAYS = 180
+    MAX_REPLAY_DAYS = 240
+    MAX_EXECUTION_TAPE_DAYS = MAX_REPLAY_DAYS
     PAGE_LIMIT = 1000
     INTERVAL_MS = {
         "1m": 60 * 1000,
@@ -16362,12 +16363,13 @@ class HistoricalReplayProvider:
                 flow_data[market.lower()] = []
                 warnings.append(f"{market} 5M flow không khả dụng: {type(exc).__name__}: {exc}")
         # A finer execution tape improves Entry/SL/TP ordering without changing V2 signals.
-        # Keep the request bounded: 45 days at 1m is ~64,800 candles / 65 API pages.
+        # Bound 1M memory/API use by the same maximum span as the Replay window.
+        execution_max_days = min(int(cls.MAX_EXECUTION_TAPE_DAYS), int(cls.MAX_REPLAY_DAYS))
         execution_candles_1m = []
         execution_1m_coverage = {
             "status": "NOT_REQUESTED",
             "interval": "1m",
-            "max_range_days": 45,
+            "max_range_days": execution_max_days,
             "record_count": 0,
             "expected_rows": 0,
             "first_close_time_ms": None,
@@ -16375,7 +16377,7 @@ class HistoricalReplayProvider:
             "gap_count": None,
             "source_mode": "NOT_REQUESTED",
         }
-        if end_ms - start_ms <= 45 * 24 * 60 * 60 * 1000:
+        if end_ms - start_ms <= execution_max_days * 24 * 60 * 60 * 1000:
             try:
                 if cancel_event is not None and cancel_event.is_set():
                     raise ReplayCancelled("Người dùng đã dừng Replay.")
@@ -16415,7 +16417,7 @@ class HistoricalReplayProvider:
                         else "PARTIAL"
                     ),
                     "interval": "1m",
-                    "max_range_days": 45,
+                    "max_range_days": execution_max_days,
                     "record_count": len(execution_candles_1m),
                     "expected_rows": expected_1m_rows,
                     "first_close_time_ms": execution_stamps[0] if execution_stamps else None,
@@ -16442,8 +16444,8 @@ class HistoricalReplayProvider:
                 )
         else:
             execution_1m_coverage.update({
-                "status": "SKIPPED_RANGE_OVER_45D",
-                "reason": "1M execution refinement is capped at 45 days per Replay to bound memory and API requests.",
+                "status": "SKIPPED_RANGE_OVER_EXECUTION_LIMIT",
+                "reason": f"1M execution refinement is capped at {execution_max_days} days per Replay to bound memory and API requests.",
             })
 
         if len(frames.get("15m", [])) < 40 or len(frames.get("1h", [])) < 40 or len(frames.get("4h", [])) < 40:
@@ -32735,7 +32737,7 @@ class App:
         controls = ttk.LabelFrame(page, text="BINANCE HISTORICAL REPLAY · UTC", padding=8)
         controls.pack(fill="x", pady=(0, 6))
         now_utc = datetime.now(timezone.utc)
-        default_start = datetime.fromtimestamp(now_utc.timestamp() - 30 * 86400, timezone.utc)
+        default_start = datetime(2026, 6, 1, tzinfo=timezone.utc)
         self.replay_start_var = tk.StringVar(value=default_start.strftime("%Y-%m-%d"))
         self.replay_end_var = tk.StringVar(value=now_utc.strftime("%Y-%m-%d"))
         ttk.Label(controls, text="Start date (UTC)").pack(side="left")
