@@ -18,6 +18,8 @@ on:
       - "RUN_SELECTED_SWEEP_RECLAIM_AUDIT_LOCAL.bat"
       - "BTCUSDT_SELECTED_SETUP_AUDIT.json"
       - "BTCUSDT_SELECTED_SETUP_TRADES.csv"
+      - "TOP_BOTTOM_EXECUTION_AUDIT.json"
+      - "TOP_BOTTOM_EXECUTION_TRADES.csv"
       - ".github/workflows/validate-top-bottom-shadow.yml"
   workflow_dispatch:
 
@@ -150,4 +152,109 @@ jobs:
           assert report["episode_level_stop_buffer_sensitivity"]["1x"]["episode_rows"] == 6
           assert "not an independent-trade sample" in report["episode_level_stop_buffer_sensitivity"]["1x"]["independence_note"]
           print("selected_report_artifact_integrity: PASS (5 setup groups / 6 episodes / 18 trade rows)")
+          PY
+
+      - name: Validate uploaded broad execution audit JSON and CSV artifacts
+        run: |
+          python - <<'PY'
+          import csv
+          import json
+          from collections import Counter
+          from pathlib import Path
+
+          report = json.loads(Path("TOP_BOTTOM_EXECUTION_AUDIT.json").read_text(encoding="utf-8-sig"))
+          cutoff_ms = 1798243199999
+          assert report["symbol"] == "BTCUSDT"
+          assert report["market"] == "USD-M FUTURES"
+          assert report["data_cutoff_utc"] == "2026-12-25T23:59:59.999000+00:00"
+          assert report["data_cutoff_ms"] == cutoff_ms
+          assert report["post_cutoff_market_candles_used"] is False
+          assert report["replay_15m_rows"] > 0
+          assert report["archive_1m_rows"] > 0
+          assert report["archive_1m_coverage_end_ms"] == cutoff_ms
+          assert report["missing_event_15m"] == 0
+          assert report["missing_pre_event_1m"] == 0
+          assert report["one_minute_gap_count"] == 0
+          assert report["detected_1m_gaps"] == []
+
+          episodes = report["episodes"]
+          assert report["event_count"] == len(episodes)
+          assert report["final_states"] == {"INVALIDATED": 77, "CONFIRMED": 117}
+          assert len(episodes) == 194
+          assert report["location_diagnostics"]["episodes_total"] == len(episodes)
+          assert report["execution_summary"]["confirmed_episode_count"] == 117
+
+          episode_by_key = {}
+          for episode in episodes:
+              key = (episode["side"], int(episode["event_time_ms"]))
+              assert key not in episode_by_key, key
+              episode_by_key[key] = episode
+              assert int(episode["event_time_ms"]) <= cutoff_ms
+              if episode["final_state"] == "CONFIRMED":
+                  tests = episode["execution_tests"]
+                  assert {float(test["stop_buffer_multiple"]) for test in tests} == {1.0, 2.0, 3.0}
+                  assert len(tests) == 3
+              else:
+                  assert not episode.get("execution_tests")
+
+          with Path("TOP_BOTTOM_EXECUTION_TRADES.csv").open(encoding="utf-8-sig", newline="") as handle:
+              rows = list(csv.DictReader(handle))
+          assert len(rows) == 351, len(rows)
+
+          csv_outcomes = {1.0: Counter(), 2.0: Counter(), 3.0: Counter()}
+          seen = set()
+          fields = {
+              "entry_time_ms": "entry_time_ms",
+              "entry_price": "entry_price",
+              "stop_price": "stop_price",
+              "tp1_price": "tp1_price",
+              "tp2_price": "tp2_price",
+              "risk_price": "risk_price",
+              "stop_buffer": "stop_buffer",
+              "tp1_time_ms": "tp1_time_ms",
+              "tp2_time_ms": "tp2_time_ms",
+              "first_barrier_time_ms": "first_barrier_time_ms",
+              "bars_held": "bars_held",
+              "horizon_complete": "horizon_complete",
+          }
+
+          def parse_csv_value(value, expected):
+              if value == "":
+                  return None
+              if isinstance(expected, bool):
+                  return value.lower() == "true"
+              if isinstance(expected, int):
+                  return int(value)
+              return float(value)
+
+          for row in rows:
+              key = (row["side"], int(row["event_time_ms"]))
+              episode = episode_by_key.get(key)
+              assert episode is not None, key
+              assert episode["final_state"] == "CONFIRMED", key
+              buffer = float(row["stop_buffer_multiple"])
+              assert buffer in csv_outcomes, buffer
+              test = next(
+                  item for item in episode["execution_tests"]
+                  if float(item["stop_buffer_multiple"]) == buffer
+              )
+              assert row["outcome"] == test["outcome"], (key, buffer, row["outcome"], test["outcome"])
+              for csv_field, json_field in fields.items():
+                  expected = test.get(json_field)
+                  actual = parse_csv_value(row[csv_field], expected)
+                  if expected is None:
+                      assert actual is None, (key, buffer, csv_field, actual, expected)
+                  elif isinstance(expected, bool) or isinstance(expected, int):
+                      assert actual == expected, (key, buffer, csv_field, actual, expected)
+                  else:
+                      assert abs(actual - float(expected)) <= 1e-6, (key, buffer, csv_field, actual, expected)
+              csv_outcomes[buffer][row["outcome"]] += 1
+              seen.add((key, buffer))
+
+          assert len(seen) == 351
+          for buffer in (1.0, 2.0, 3.0):
+              expected_counts = report["execution_summary"]["stop_buffer_sensitivity"][f"{int(buffer)}x"]["outcome_counts"]
+              assert dict(csv_outcomes[buffer]) == expected_counts, (buffer, dict(csv_outcomes[buffer]), expected_counts)
+
+          print("broad_execution_artifact_integrity: PASS (194 episodes / 117 confirmed / 351 matched execution rows)")
           PY
