@@ -191,17 +191,24 @@ def run():
                 "decision_engine_v2_reversal_short_sweep_extreme": 105,
             })
 
-        report = run_audit(replay, db, 899_999, 900_000, 0.5)
+        report = run_audit(replay, db, 899_999, 900_000, 0.5, data_cutoff_ms=1_919_999)
         assert report["event_count"] == 1, report
-        assert report["archive_1m_rows"] == 19, report
+        assert report["data_cutoff_ms"] == 1_919_999, report
+        assert report["post_cutoff_market_candles_used"] is False, report
+        assert report["archive_1m_rows"] == 18, report
+        assert report["archive_1m_coverage_end_ms"] == 1_919_999, report
         assert report["episodes"][0]["final_state"] == "CONFIRMED", report["episodes"][0]
         assert report["episodes"][0]["trigger_time_ms"] == 959_999, report["episodes"][0]
         assert report["episodes"][0]["confirmation_time_ms"] == 1_799_999, report["episodes"][0]
         assert report["location_diagnostics"]["episodes_with_context"] == 0, report["location_diagnostics"]
         tests = report["episodes"][0]["execution_tests"]
         assert len(tests) == 3, tests
-        assert all(x["outcome"] == "TP2_REACHED_AFTER_TP1" for x in tests), tests
+        assert tests[0]["outcome"] == "TP1_REACHED_TP2_UNREACHED_HORIZON_TRUNCATED", tests[0]
+        assert all(x["outcome"].endswith("_HORIZON_TRUNCATED") for x in tests), tests
+        assert all(x["horizon_complete"] is False for x in tests), tests
+        assert all(x["last_observed_close_ms"] == 1_919_999 for x in tests), tests
         assert report["execution_summary"]["confirmed_episode_count"] == 1
+        print("explicit_data_cutoff_excludes_next_day_bars: PASS")
         print("delayed_event_notification_deduplication: PASS")
         print("chronological_shadow_and_execution_audit_integration: PASS")
         # Backward-compatible marker for older local updater source validation.
