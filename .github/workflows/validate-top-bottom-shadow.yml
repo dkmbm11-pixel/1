@@ -107,7 +107,7 @@ jobs:
           assert "def analyze_report" in sequence_builder
           assert "ordered_sequence" in sequence_builder
           assert "retrospective_direct_match" in sequence_builder
-          assert "test_acceptance_before_three_closes_is_not_strict_sequence" not in sequence_test
+          assert "test_acceptance_before_three_closes_is_not_strict_sequence" in sequence_test
           assert "def analyze_watch_cohort" in watch_1m_builder
           assert "def _micro_breaks" in watch_1m_builder
           assert "first_three_consecutive_1m_closes_beyond_time_ms" in watch_1m_builder
