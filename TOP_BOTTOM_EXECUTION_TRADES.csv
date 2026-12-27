@@ -1,0 +1,1 @@
+﻿side,event_time_ms,event_type,final_state,confirmation_time_ms,stop_buffer_multiple,outcome,entry_time_ms,entry_price,stop_price,tp1_price,tp2_price,risk_price,stop_buffer,tp1_time_ms,tp2_time_ms,first_barrier_time_ms,bars_held,horizon_complete

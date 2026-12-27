@@ -1,0 +1,142 @@
+{
+  "symbol": "BTCUSDT",
+  "market": "USD-M FUTURES",
+  "location_diagnostics": {
+    "purpose": "diagnostic only; not an Entry filter and not used by the live engine",
+    "episodes_with_context": 0,
+    "episodes_total": 0,
+    "directional_edge_20pct_4h": 0,
+    "directional_edge_20pct_24h": 0,
+    "definition": "SHORT extreme in top 20% or LONG extreme in bottom 20% of the prior closed-bar range; event candle and future bars excluded"
+  },
+  "start_time_ms": 1795564800000,
+  "end_time_ms": 1798299443000,
+  "horizon_hours": 6.0,
+  "replay_15m_rows": 3038,
+  "archive_1m_rows": 17279,
+  "archive_1m_coverage_start_ms": 1797253680000,
+  "archive_1m_coverage_end_ms": 1798290419999,
+  "event_count": 0,
+  "final_states": {},
+  "missing_event_15m": 0,
+  "missing_pre_event_1m": 0,
+  "one_minute_gap_count": 0,
+  "archive_file_status": [
+    {
+      "database": "market_database_local\\2025\\BTCUSDT_2025-12.db",
+      "table": "ohlcv_candles",
+      "rows_loaded": 0,
+      "status": "READ"
+    },
+    {
+      "database": "market_database_local\\2026\\BTCUSDT_2026-01.db",
+      "table": "ohlcv_candles",
+      "rows_loaded": 0,
+      "status": "READ"
+    },
+    {
+      "database": "market_database_local\\2026\\BTCUSDT_2026-02.db",
+      "table": "ohlcv_candles",
+      "rows_loaded": 0,
+      "status": "READ"
+    },
+    {
+      "database": "market_database_local\\2026\\BTCUSDT_2026-03.db",
+      "table": "ohlcv_candles",
+      "rows_loaded": 0,
+      "status": "READ"
+    },
+    {
+      "database": "market_database_local\\2026\\BTCUSDT_2026-04.db",
+      "table": "ohlcv_candles",
+      "rows_loaded": 0,
+      "status": "READ"
+    },
+    {
+      "database": "market_database_local\\2026\\BTCUSDT_2026-05.db",
+      "table": "ohlcv_candles",
+      "rows_loaded": 0,
+      "status": "READ"
+    },
+    {
+      "database": "market_database_local\\2026\\BTCUSDT_2026-06.db",
+      "table": "ohlcv_candles",
+      "rows_loaded": 0,
+      "status": "READ"
+    },
+    {
+      "database": "market_database_local\\2026\\BTCUSDT_2026-07.db",
+      "table": "ohlcv_candles",
+      "rows_loaded": 0,
+      "status": "READ"
+    },
+    {
+      "database": "market_database_local\\2026\\BTCUSDT_2026-08.db",
+      "table": "ohlcv_candles",
+      "rows_loaded": 0,
+      "status": "READ"
+    },
+    {
+      "database": "market_database_local\\2026\\BTCUSDT_2026-09.db",
+      "table": "ohlcv_candles",
+      "rows_loaded": 0,
+      "status": "READ"
+    },
+    {
+      "database": "market_database_local\\2026\\BTCUSDT_2026-10.db",
+      "table": "ohlcv_candles",
+      "rows_loaded": 0,
+      "status": "READ"
+    },
+    {
+      "database": "market_database_local\\2026\\BTCUSDT_2026-11.db",
+      "table": "ohlcv_candles",
+      "rows_loaded": 0,
+      "status": "READ"
+    },
+    {
+      "database": "market_database_local\\2026\\BTCUSDT_2026-12.db",
+      "table": "ohlcv_candles",
+      "rows_loaded": 17279,
+      "status": "READ"
+    }
+  ],
+  "execution_summary": {
+    "purpose": "research-only execution benchmark across all detected episodes; not live authority",
+    "entry_policy": "next exact 1M open after a later closed 15M confirmation",
+    "stop_policy": "beyond the frozen sweep extreme by 1x/2x/3x median range of the prior 15 closed 1M bars",
+    "target_policy": "TP1=1R and TP2=2R fixed benchmark barriers; not structural/liquidity target selection",
+    "ambiguous_ohlc_policy": "when one 1M bar touches Stop and a target, classify conservatively as Stop-first ambiguity",
+    "costs": "fees, spread, slippage, queue position and partial fills are not included",
+    "confirmed_episode_count": 0,
+    "stop_buffer_sensitivity": {
+      "1x": {
+        "confirmed_episodes": 0,
+        "outcome_counts": {},
+        "long_outcome_counts": {},
+        "short_outcome_counts": {}
+      },
+      "2x": {
+        "confirmed_episodes": 0,
+        "outcome_counts": {},
+        "long_outcome_counts": {},
+        "short_outcome_counts": {}
+      },
+      "3x": {
+        "confirmed_episodes": 0,
+        "outcome_counts": {},
+        "long_outcome_counts": {},
+        "short_outcome_counts": {}
+      }
+    }
+  },
+  "scope_limitations": [
+    "Only reversal events already emitted in the historical 15M Replay are armed; this does not measure events the upstream event detector never emitted.",
+    "Execution outcomes are hypothetical OHLC touch proxies: Entry is the next 1M open after 15M confirmation; Stop uses a prior-15-bar median-range buffer; TP1/TP2 are fixed 1R/2R benchmarks, not structural market targets.",
+    "A missing 1M or 15M bar is not interpolated; the affected episode is marked as a data gap or missing source.",
+    "Initial micro-edge uses the immediately preceding 1M low/high; after a reclaim, a fresh local 1M edge is used for a new attempt.",
+    "Re-arm is shadow-only and bounded by eight closed 15M candles; this does not alter Entry, SL, TP, AUTO or live order authority."
+  ],
+  "episodes": [],
+  "detected_1m_gaps": []
+}
