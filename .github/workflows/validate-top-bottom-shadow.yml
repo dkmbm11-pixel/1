@@ -155,6 +155,120 @@ jobs:
           assert {x["stop_buffer_multiple"] for x in long16_rows} == {"1.0", "2.0", "3.0"}
           assert all(x["outcome"] == "TP2_REACHED_AFTER_TP1" for x in long16_rows)
 
+          from datetime import datetime, timezone
+
+          expected_setup_ids = {
+              "SHORT_2026-11-27",
+              "SHORT_2026-11-30_0414",
+              "SHORT_2026-11-30_1344",
+              "LONG_2026-12-05",
+              "LONG_2026-12-16",
+          }
+          assert {x["setup_id"] for x in report["selected_setups"]} == expected_setup_ids
+
+          def utc_stamp(ms):
+              if ms is None:
+                  return None
+              return datetime.fromtimestamp(int(ms) / 1000, timezone.utc).isoformat().replace("+00:00", "Z")
+
+          def close_number(actual, expected, label):
+              assert abs(float(actual) - float(expected)) <= 1e-9, (label, actual, expected)
+
+          broad_by_key = {
+              (x["side"], int(x["event_time_ms"])): x
+              for x in broad["episodes"]
+          }
+          selected_by_key = {}
+          summary = report["episode_timing_summary"]
+          assert summary["episode_rows"] == 6
+          assert summary["episodes_with_first_trigger_time"] == 6
+          assert summary["episodes_with_multiple_micro_break_attempts"] == 3
+          summary_by_key = {
+              (x["setup_id"], x["event_time_utc"]): x
+              for x in summary["per_episode"]
+          }
+          assert len(summary_by_key) == 6
+
+          timing_fields = (
+              "event_to_first_trigger_minutes",
+              "first_to_latest_trigger_minutes",
+              "latest_trigger_to_confirmation_minutes",
+              "event_to_confirmation_minutes",
+          )
+          for setup in report["selected_setups"]:
+              for episode in setup["episodes"]:
+                  key = (setup["setup_id"], episode["event_time_utc"])
+                  assert key not in selected_by_key, key
+                  selected_by_key[key] = episode
+                  broad_episode = broad_by_key[(setup["side"], int(episode["event_time_ms"]))]
+                  assert episode["first_trigger_time_ms"] == broad_episode["first_trigger_time_ms"], key
+                  assert episode["trigger_time_ms"] == broad_episode["trigger_time_ms"], key
+                  assert episode["confirmation_time_ms"] == broad_episode["confirmation_time_ms"], key
+                  assert episode["micro_break_attempts"] == broad_episode["micro_break_attempts"], key
+                  assert episode["reclaim_count"] == broad_episode["reclaim_count"], key
+                  first_ms = int(episode["first_trigger_time_ms"])
+                  latest_ms = int(episode["trigger_time_ms"])
+                  confirmation_ms = int(episode["confirmation_time_ms"])
+                  event_ms = int(episode["event_time_ms"])
+                  assert event_ms < first_ms <= latest_ms < confirmation_ms, key
+                  assert episode["first_trigger_time_utc"] == utc_stamp(first_ms), key
+                  expected_timing = {
+                      "event_to_first_trigger_minutes": (first_ms - event_ms) / 60_000,
+                      "first_to_latest_trigger_minutes": (latest_ms - first_ms) / 60_000,
+                      "latest_trigger_to_confirmation_minutes": (confirmation_ms - latest_ms) / 60_000,
+                      "event_to_confirmation_minutes": (confirmation_ms - event_ms) / 60_000,
+                  }
+                  summary_row = summary_by_key[key]
+                  assert summary_row["first_trigger_source"] == episode["first_trigger_source"], key
+                  for field, expected in expected_timing.items():
+                      close_number(episode[field], expected, (key, field))
+                      close_number(summary_row[field], expected, (key, "summary", field))
+
+          assert set(summary_by_key) == set(selected_by_key)
+          assert summary["first_trigger_source_counts"] == {"detector_first_trigger_field": 6}
+          for field in timing_fields:
+              values = [float(episode[field]) for episode in selected_by_key.values()]
+              stats = summary[field]
+              assert stats["count"] == len(values), (field, stats)
+              assert len(stats["values"]) == len(values), (field, stats)
+              for actual, expected in zip(stats["values"], values):
+                  close_number(actual, expected, (field, "values"))
+              close_number(stats["mean"], sum(values) / len(values), (field, "mean"))
+              close_number(stats["min"], min(values), (field, "min"))
+              close_number(stats["max"], max(values), (field, "max"))
+
+          csv_by_key = {}
+          for row in rows:
+              key = (row["setup_id"], row["event_time_utc"])
+              episode = selected_by_key[key]
+              assert row["first_trigger_time_utc"] == episode["first_trigger_time_utc"], key
+              for field in timing_fields + ("micro_break_attempts", "reclaim_count"):
+                  close_number(row[field], episode[field], (key, "csv", field))
+              assert row["one_minute_reclaimed"].lower() == str(bool(episode["one_minute_reclaimed"])).lower(), key
+              execution = next(
+                  item for item in episode["execution_tests"]
+                  if float(item["stop_buffer_multiple"]) == float(row["stop_buffer_multiple"])
+              )
+              for csv_field in (
+                  "entry_price", "stop_price", "tp1_price", "tp2_price",
+                  "risk_price", "stop_buffer", "tp1_time_ms", "tp2_time_ms",
+                  "first_barrier_time_ms", "bars_held", "horizon_complete",
+              ):
+                  expected = execution.get(csv_field)
+                  actual = row[csv_field]
+                  if expected is None:
+                      assert actual == "", (key, row["stop_buffer_multiple"], csv_field, actual)
+                  elif isinstance(expected, bool):
+                      assert actual.lower() == str(expected).lower(), (key, csv_field, actual, expected)
+                  elif isinstance(expected, (int, float)):
+                      close_number(actual, expected, (key, row["stop_buffer_multiple"], csv_field))
+                  else:
+                      assert actual == str(expected), (key, csv_field, actual, expected)
+              csv_by_key[(key, float(row["stop_buffer_multiple"]))] = row
+          assert len(csv_by_key) == 18
+
+          print("selected_episode_timing_integrity: PASS (6 episodes / 4 latency intervals / summary + Broad Audit + 18 CSV rows cross-checked)")
+
           assert report["stop_buffer_sensitivity"]["1x"]["selected_setups"] == 5
           assert report["episode_level_stop_buffer_sensitivity"]["1x"]["episode_rows"] == 6
           assert "not an independent-trade sample" in report["episode_level_stop_buffer_sensitivity"]["1x"]["independence_note"]
