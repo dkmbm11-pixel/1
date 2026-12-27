@@ -13,6 +13,7 @@ from analyze_reversal_quality_shadow import (
     _daily_cluster_bootstrap_rate,
     _entry_price_timing_detail,
     _paired_rate_difference_bootstrap,
+    _selected_setup_group_summary,
     build_reversal_quality_report,
 )
 
@@ -233,6 +234,12 @@ def run() -> None:
     selected_rows = report["selected_episode_cross_check"]
     assert len(selected_rows) == 1
     assert selected_rows[0]["setup_id"] == "LONG_TEST"
+    setup_group_summary = report["selected_setup_group_summary"]
+    assert setup_group_summary["setup_group_count"] == 1
+    assert setup_group_summary["episode_count"] == 1
+    assert setup_group_summary["setup_groups"][0]["setup_id"] == "LONG_TEST"
+    assert setup_group_summary["setup_groups"][0]["episode_count"] == 1
+    assert setup_group_summary["groups_with_positive_median_early_price_advantage"] == 1
     assert selected_rows[0]["micro_break_attempts"] == 1
     assert selected_rows[0]["execution_outcomes"]["2x"] == "TP2_REACHED_AFTER_TP1"
     assert selected_rows[0]["early_trigger_execution_outcomes"]["2x"] == "TP2_REACHED_AFTER_TP1"
@@ -492,6 +499,63 @@ def run() -> None:
         test["entry_price"] = 99.0
     short_price = _entry_price_timing_detail(short_episode)
     assert short_price["early_price_advantage_in_trade_direction_usdt"] == 1.0
+
+    # Two episodes from one selected setup are summarized as one setup group.
+    grouped_rows = [
+        {
+            "setup_id": "LONG_2026-12-16",
+            "side": "LONG",
+            "event_time_ms": 1000,
+            "event_time_utc": "2026-12-16T16:44:59.999000Z",
+            "entry_timing_price_advantage_2x": {
+                "status": "available",
+                "early_price_advantage_in_trade_direction_usdt": 2.0,
+                "advantage_in_early_r": 0.2,
+            },
+            "early_trigger_execution_outcomes": {"2x": "TP2_REACHED_AFTER_TP1"},
+            "execution_outcomes": {"2x": "TP2_REACHED_AFTER_TP1"},
+        },
+        {
+            "setup_id": "LONG_2026-12-16",
+            "side": "LONG",
+            "event_time_ms": 2000,
+            "event_time_utc": "2026-12-16T18:29:59.999000Z",
+            "entry_timing_price_advantage_2x": {
+                "status": "available",
+                "early_price_advantage_in_trade_direction_usdt": 6.0,
+                "advantage_in_early_r": 0.4,
+            },
+            "early_trigger_execution_outcomes": {"2x": "TP2_REACHED_AFTER_TP1"},
+            "execution_outcomes": {"2x": "TP2_REACHED_AFTER_TP1"},
+        },
+        {
+            "setup_id": "SHORT_2026-11-27",
+            "side": "SHORT",
+            "event_time_ms": 3000,
+            "event_time_utc": "2026-11-27T08:29:59.999000Z",
+            "entry_timing_price_advantage_2x": {
+                "status": "available",
+                "early_price_advantage_in_trade_direction_usdt": -3.0,
+                "advantage_in_early_r": -0.1,
+            },
+            "early_trigger_execution_outcomes": {"2x": "STOP_BEFORE_TP1"},
+            "execution_outcomes": {"2x": "TP2_REACHED_AFTER_TP1"},
+        },
+    ]
+    selected_grouped = _selected_setup_group_summary(grouped_rows)
+    assert selected_grouped["setup_group_count"] == 2
+    assert selected_grouped["episode_count"] == 3
+    assert selected_grouped["groups_with_positive_median_early_price_advantage"] == 1
+    assert selected_grouped["groups_with_negative_median_early_price_advantage"] == 1
+    long16_group = next(
+        row for row in selected_grouped["setup_groups"]
+        if row["setup_id"] == "LONG_2026-12-16"
+    )
+    assert long16_group["episode_count"] == 2
+    assert long16_group["entry_price_advantage_2x"]["median_early_price_advantage_usdt"] == 4.0
+    assert long16_group["entry_price_advantage_2x"]["median_early_price_advantage_in_early_r"] == 0.3
+    assert long16_group["execution_outcomes_2x"]["early_tp2_episode_count"] == 2
+    assert long16_group["execution_outcomes_2x"]["episode_count"] == 2
 
     print("reversal_quality_diagnostics_synthetic_tests: PASS")
 
