@@ -33,7 +33,13 @@ def test_selected_setup_cohort_filter():
                 "event_time_ms": event_ms,
                 "event_type": "TEST_" + setup["setup_id"] + suffix,
                 "final_state": state,
+                "first_trigger_time_ms": event_ms + 60_000 if suffix != "_FARTHER" else None,
+                "trigger_time_ms": event_ms + 120_000,
                 "confirmation_time_ms": event_ms + 900_000,
+                "micro_break_attempts": 1,
+                "reclaim_count": 0,
+                "transitions": ([{"time_ms": event_ms + 60_000, "to": "EARLY_MICRO_BREAK"}]
+                                if suffix == "_FARTHER" else []),
                 "execution_tests": [
                     {
                         "stop_buffer_multiple": mult,
@@ -98,6 +104,12 @@ def test_selected_setup_cohort_filter():
     }
     assert report["stop_buffer_sensitivity"]["1x"]["selected_setups"] == 5
     assert report["episode_level_stop_buffer_sensitivity"]["1x"]["episode_rows"] == 6
+    timing_rows = report["episode_timing_summary"]["per_episode"]
+    assert len(timing_rows) == 6, timing_rows
+    assert all(row["event_to_first_trigger_minutes"] == 1.0 for row in timing_rows), timing_rows
+    assert all(row["first_to_latest_trigger_minutes"] == 1.0 for row in timing_rows), timing_rows
+    assert all(row["latest_trigger_to_confirmation_minutes"] == 13.0 for row in timing_rows), timing_rows
+    assert report["episode_timing_summary"]["first_trigger_source_counts"]["first_early_micro_break_transition"] >= 1
 
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp) / "selected_trades.csv"
@@ -111,6 +123,11 @@ def test_selected_setup_cohort_filter():
             "2026-12-16T16:44:59.999000Z", "2026-12-16T18:29:59.999000Z"
         }
         assert {row["episode_count_for_setup"] for row in long16_rows} == {"2"}
+        assert {row["first_trigger_time_utc"] for row in long16_rows} == {
+            "2026-12-16T16:45:59.999000Z", "2026-12-16T18:30:59.999000Z"
+        }
+        assert all(float(row["event_to_first_trigger_minutes"]) == 1.0 for row in long16_rows)
+        assert {row["micro_break_attempts"] for row in long16_rows} == {"1"}
         assert {row["setup_id"] for row in trades} == {x["setup_id"] for x in report["selected_setups"]}
     print("selected_setup_cohort_exact_anchor_filter: PASS")
     print("selected_setup_multi_episode_retention: PASS")
@@ -120,6 +137,7 @@ def run():
     test_selected_setup_cohort_filter()
     detector_tests = run_self_test()
     assert detector_tests.get('rearm_after_reclaimed_micro_break') == 'PASS', detector_tests
+    assert detector_tests.get('first_trigger_preserved_across_rearm') == 'PASS', detector_tests
     assert detector_tests.get('bounded_rearm_window') == 'PASS', detector_tests
     print(f"detector_unit_tests: PASS ({len(detector_tests)} cases)")
 
@@ -228,6 +246,7 @@ def run():
         assert report["archive_1m_rows"] == 18, report
         assert report["archive_1m_coverage_end_ms"] == 1_919_999, report
         assert report["episodes"][0]["final_state"] == "CONFIRMED", report["episodes"][0]
+        assert report["episodes"][0]["first_trigger_time_ms"] == 959_999, report["episodes"][0]
         assert report["episodes"][0]["trigger_time_ms"] == 959_999, report["episodes"][0]
         assert report["episodes"][0]["confirmation_time_ms"] == 1_799_999, report["episodes"][0]
         assert report["location_diagnostics"]["episodes_with_context"] == 0, report["location_diagnostics"]
@@ -240,6 +259,7 @@ def run():
         assert report["execution_summary"]["confirmed_episode_count"] == 1
         print("explicit_data_cutoff_excludes_next_day_bars: PASS")
         print("delayed_event_notification_deduplication: PASS")
+        print("first_trigger_timestamp_export: PASS")
         print("chronological_shadow_and_execution_audit_integration: PASS")
         # Backward-compatible marker for older local updater source validation.
         print("chronological_shadow_audit_integration: PASS (legacy validation alias)")

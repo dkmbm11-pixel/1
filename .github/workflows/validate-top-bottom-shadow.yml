@@ -61,6 +61,7 @@ jobs:
           backfill_launcher = Path("BACKFILL_TOP_BOTTOM_1M_LOCAL.bat").read_text(encoding="utf-8")
           backfill_script = Path("backfill_top_bottom_1m.py").read_text(encoding="utf-8")
           audit_script = Path("audit_top_bottom_shadow.py").read_text(encoding="utf-8")
+          detector_script = Path("top_bottom_detector_shadow.py").read_text(encoding="utf-8")
           for marker in ("market_database_local", "--stop-buffer-multipliers", "--data-cutoff", "2026-12-25T23:45:00Z", "2026-12-25T23:59:59.999Z", "TOP_BOTTOM_EXECUTION_AUDIT.json", "TOP_BOTTOM_EXECUTION_TRADES.csv"):
               assert marker in runner, marker
           assert "RUN_TOP_BOTTOM_EXECUTION_AUDIT_LOCAL.bat" in updater
@@ -80,8 +81,14 @@ jobs:
           assert "post_cutoff_market_candles_used" in audit_script
           assert "ENTRY_AFTER_DATA_CUTOFF" in audit_script
           assert "def simulate_confirmed_trade" in audit_script
+          assert "first_trigger_time_ms" in detector_script
+          assert "first_trigger_preserved_across_rearm" in detector_script
+          assert "first_trigger_time_ms" in audit_script
+          assert "first_trigger_timestamp_export" in Path("SELF_TEST_top_bottom_shadow.py").read_text(encoding="utf-8")
           assert "BTCUSDT_SELECTED_SETUP_AUDIT.json" in Path("RUN_SELECTED_SWEEP_RECLAIM_AUDIT_LOCAL.bat").read_text(encoding="utf-8")
           selected_builder = Path("summarize_selected_sweep_reclaim.py").read_text(encoding="utf-8")
+          assert "first_trigger_time_ms" in selected_builder
+          assert "episode_timing_summary" in selected_builder
           cohort = Path("BTCUSDT_SELECTED_SWEEP_RECLAIM_COHORT.json").read_text(encoding="utf-8")
           assert "episode_grouping_policy" in selected_builder
           assert "selected_episode_count" in selected_builder
@@ -194,6 +201,18 @@ jobs:
               confirmation_ms = episode.get("confirmation_time_ms")
               if trigger_ms is not None:
                   assert int(trigger_ms) > int(episode["event_time_ms"]), (key, "trigger must follow event")
+              first_trigger_ms = episode.get("first_trigger_time_ms")
+              if first_trigger_ms is not None:
+                  assert trigger_ms is not None
+                  assert int(episode["event_time_ms"]) < int(first_trigger_ms) <= int(trigger_ms), (key, "first trigger must precede latest trigger")
+              else:
+                  first_transition = next(
+                      (item for item in episode.get("transitions", []) if item.get("to") == "EARLY_MICRO_BREAK"),
+                      None,
+                  )
+                  if first_transition is not None:
+                      assert trigger_ms is not None
+                      assert int(episode["event_time_ms"]) < int(first_transition["time_ms"]) <= int(trigger_ms), (key, "transition-derived first trigger timing")
               if confirmation_ms is not None and trigger_ms is not None:
                   assert int(confirmation_ms) > int(trigger_ms), (key, "confirmation must follow trigger")
 
