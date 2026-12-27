@@ -64,7 +64,7 @@ goto finish
 :run_py
 echo.
 echo Running execution benchmark with Python Launcher...
-py -3 "audit_top_bottom_shadow.py" --replay-csv "%REPLAY%" --archive-db "%DBROOT%" --start "%START%" --end "%END%" --horizon-hours 6 --stop-buffer-multipliers 1,2,3 --output "%OUTPUT%" --trades-csv "%TRADES%"
+py -3 "audit_top_bottom_shadow.py" --replay-csv "%REPLAY%" --archive-db "%DBROOT%" --start "%START%" --end "%END%" --data-cutoff "%DATA_CUTOFF%" --horizon-hours 6 --stop-buffer-multipliers 1,2,3 --output "%OUTPUT%" --trades-csv "%TRADES%"
 set "AUDIT_EXIT=%ERRORLEVEL%"
 goto finish
 
